@@ -16,6 +16,7 @@ options.json
 *.pem
 *.key
 *.zip
+*.kinway
 node_modules/
 .DS_Store
 Thumbs.db

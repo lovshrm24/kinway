@@ -227,7 +227,7 @@ function settings(){
  const picker=(p,id,k,title,arr)=>`<label>${title}<select name="${id}-${k}">${option('','None',p[k])+[...new Set([...arr,p[k]])].filter(Boolean).map(v=>option(v,v,p[k])).join('')}</select></label>`;
  const card=['type: conditional','conditions:','  - condition: user','    users:',...data.members.map(u=>'      - '+JSON.stringify(u.id)),'card:','  type: button','  name: Kinway','  icon: mdi:map-marker-account','  tap_action:','    action: navigate','    navigation_path: '+data.appPath].join('\n');
  return heading('Settings',data.me.name+' · '+(data.me.admin?'Administrator':'Family member'))+
- `<div class="grid"><div class="stack">${s?mapSettings():''}<div class="panel"><div class="line"><h2>My location</h2>${chip(status(me),me.sharing?'':'gray')}</div>
+ `<div class="grid"><div class="stack">${s&&!demo?KinwayBackup.panel():''}${s?mapSettings():''}<div class="panel"><div class="line"><h2>My location</h2>${chip(status(me),me.sharing?'':'gray')}</div>
  <p>Everyone with access, including future members, can see shared locations, saved trips and messages. Pausing hides your last pin and stops new recording here. Home Assistant may still track your phone separately.</p>
  ${data.phone?'<p>Linked phone · '+esc(data.phone)+'</p>':''}
  ${data.notify?'<p>Alert target · '+esc(data.notify)+'</p>':''}
@@ -262,6 +262,7 @@ function render(){
  ${data.pushError?'<div class="notice">A notification request failed recently. Check your phone settings.</div>':''}
  ${watch!==null?'<div class="notice">Foreground GPS is on. Stop it in Settings.</div>':''}
  ${({Map:overview,Drives:trip?detail:drives,Family:family,History:history,Settings:settings})[tab]()}</main>`;
+ if(!demo)KinwayBackup.init();
  initMaps();drawMap();
 }
 const localDay=()=>{let d=new Date();return new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)};

@@ -10,7 +10,7 @@ family.prune();
 const ha=connect(family,process.env.SUPERVISOR_TOKEN);
 const maps=new MapManager('/data/maps','/config');
 console.log('Offline map files available:',maps.current?.count||0);
-const server=web(family,ha,null,maps);
+const server=web(family,ha,null,maps,'/data/transfers');
 server.listen(8099,'0.0.0.0',()=>console.log('Kinway listening for Supervisor ingress.'));
 setInterval(()=>{if(ha.ready())family.tick()},10000);
 setInterval(()=>family.prune(),3600000);

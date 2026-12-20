@@ -19,6 +19,9 @@ export class Family {
     CREATE TABLE IF NOT EXISTS trips (uid TEXT,t INTEGER,v TEXT,PRIMARY KEY(uid,t));
     CREATE TABLE IF NOT EXISTS feed (uid TEXT,t INTEGER,kind TEXT,body TEXT);
     CREATE INDEX IF NOT EXISTS feed_t ON feed(t);`);
+    this.reload();
+  }
+  reload(){
     this.cfg=this.read('family')||initial();
     this.live={};
     for(const uid in this.cfg.people) this.live[uid]=this.read(uid)||empty();

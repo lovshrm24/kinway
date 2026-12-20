@@ -22,7 +22,7 @@ Use Home Assistant OS with Core 2026.12.0 or newer and an up-to-date Supervisor 
 
 Home Assistant offers an update when a newer version appears on this repository’s default branch. Check **Settings → Apps → Install app → ⋮ → Check for updates** to refresh manually. You can enable automatic updates on Kinway’s app page. Use the same repository URL each time. Updates within this installation retain the app’s private data.
 
-**Moving from a local installation** — Home Assistant assigns a different app ID to the GitHub installation. It starts with separate settings, maps and history. Back up the local app and export any trips you need before switching. Stop the old app and disable its start-on-boot setting to prevent duplicate tracking. Keep it installed until you have verified the new one. Reconfigure access and phones, opt in again, download the maps you want and replace your old dashboard card. There is no automatic history import.
+**Moving from Samba?** Follow the [migration guide](kinway/DOCS.md#move-from-samba-to-the-github-installation). Update the existing local app in place first. From Kinway 0.4.0, administrators can use **Settings → Backup & restore** to transfer encrypted settings, GPS history, driving reports and activity to the repository installation. Keep the old app installed until verification is complete.
 
 [Setup and privacy guide](kinway/DOCS.md) · [Release notes](kinway/CHANGELOG.md)
 

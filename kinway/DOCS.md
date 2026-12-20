@@ -1,0 +1,115 @@
+# Kinway · Home Assistant OS setup
+
+Kinway is a local family locator and trip journal for one trusted household. It works with the Home Assistant Companion app on Android and iPhone. No Life360 account, subscription, map key or additional phone app is required. This is an independent app. Test it on your own equipment before depending on it.
+
+**Safety boundary** — A help request posts a message to the family. Delivery can fail. Kinway cannot detect crashes, summon emergency services, provide roadside assistance, identify the person driving or reliably detect phone use. Never interact with a phone while driving.
+
+## 1. Install from the Home Assistant app store
+
+[Add Kinway to Home Assistant](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Flovshrm24%2Fkinway)
+
+1. In Home Assistant OS, open **Settings → Apps → Install app → ⋮ → Repositories**.
+2. Paste `https://github.com/lovshrm24/kinway`, choose **Add**, then close the dialog.
+3. Find **Kinway** under **Kinway for Home Assistant** and select **Install**. Home Assistant builds the app on your device. Allow several minutes for the first build and keep internet access available.
+4. Enable **Start on boot**, start Kinway and choose **Open Web UI**. Keep **Show in sidebar** off if only selected non-admins should see the dashboard button.
+5. Open **Kinway → Settings**, choose users, link phones and save. Each participant starts sharing from their own account. For maps, select a region in **Offline street maps** and choose **Download map**.
+
+Use Home Assistant OS with Core 2026.12.0 or newer and an up-to-date Supervisor on 64-bit ARM or x86. This custom repository is installed directly through the app store. No HACS, Samba, GitHub login or manual map transfer is needed.
+
+## Updates and existing local installs
+
+Home Assistant offers an update when a newer version appears on this repository’s default branch. Check **Settings → Apps → Install app → ⋮ → Check for updates** to refresh manually. You can enable automatic updates on Kinway’s app page. Use the same repository URL each time. Updates within this installation retain the app’s private data.
+
+**Moving from a local installation** — Home Assistant assigns a different app ID to the GitHub installation. It starts with separate settings, maps and history. Back up the local app and export any trips you need before switching. Stop the old app and disable its start-on-boot setting to prevent duplicate tracking. Keep it installed until you have verified the new one. Reconfigure access and phones, opt in again, download the maps you want and replace your old dashboard card. There is no automatic history import.
+
+If Kinway does not appear, refresh the store and verify the minimum Core version and CPU architecture. For build or access errors, check **Settings → System → Logs → Supervisor**. Wait until Home Assistant has verified the user directory, then reload the app. Keep port 8099 internal.
+
+## 2. Prepare each phone
+
+Get each person's agreement before linking their phone. Install the official **Home Assistant Companion** app. Each person should connect to your instance with their own account and enable location reporting with coordinates. Zone-only reporting does not provide a route.
+
+- **Android** — Grant precise location and background access. In Companion app settings, open **Manage sensors → Background Location**. Enable Background Location and Location Zone. For more detail, try high accuracy at a 5-second interval and restrict it to the car's Bluetooth connection. Frequent GPS updates consume battery. The battery level sensor is useful. The optional **Interactive** binary sensor records screen wakes, which may come from notifications or a passenger.
+- **iPhone** — Grant **Always** location access and enable **Precise Location**. Enable Background App Refresh. iOS decides when to send significant location changes. A trip may yield very few points, even with all permissions granted.
+- **Away from home** — Your phone must be able to reach your Home Assistant instance over cellular data. A private VPN to your home network is one option. Keep it connected when testing. Do not forward the app's internal port. Switch off Wi-Fi briefly while stationary and check whether Home Assistant receives the next update.
+- **Check the source** — In Home Assistant Developer Tools → States, check the phone's `device_tracker` for latitude, longitude, positive GPS accuracy, and speed if available. Pick the Companion GPS tracker, not a router's home/away tracker. If you add sensors, zones or phones after starting Kinway, restart Kinway to refresh its lists.
+
+## 3. Select users and link devices
+
+1. In **Kinway → Settings → Access & phones**, expand each user. Administrators and the owner always have access. Other accounts are blocked until you enable **Allow access to Kinway**. Check the ID suffix if two people have the same display name.
+2. Select one unique GPS device tracker per participating account. Optional fields take a numeric battery percentage sensor, an Android interactive binary sensor and the matching `mobile_app_…` notification service for that person. Verify the device assignments with each person. Leave unused fields empty.
+3. Select the Home Assistant zones to use for place alerts. Create or adjust zones in Home Assistant first. The selected names, centers and radii will be visible to everyone with app access. Avoid overlapping zones.
+4. Choose units, a high-speed threshold in **km/h** even when displaying miles, retention from 1 to 365 days, and a stale-location interval. Defaults are 110 km/h, 30 days and 60 minutes. Save family settings.
+5. Keep **Show in sidebar** turned off. In Kinway Settings, use **Copy card** under **Dashboard visibility**. In the desired Home Assistant dashboard, edit it and add a **Manual** card. Paste the generated YAML and save. If clipboard permission fails, select the YAML directly. Kinway reads the installed app ID from Supervisor to generate the correct dashboard path. Replace the card after changing membership.
+6. Each member opens Kinway from their account, checks the linked tracker, and uses **Settings → Start sharing**. Collection begins with the next accepted update. Check **Map** for the timestamp. Users can pause indefinitely or for an hour. Changing the assigned location, battery or screen sensor resets consent. Members who only view the household do not need a linked phone.
+
+The standard sidebar switch cannot target individual users. The dashboard button controls discoverability. The server separately checks every page, API and map request against authenticated Home Assistant IDs. A blocked user who knows the URL is denied. Revoking access stops future access to Kinway after saving. Previously viewed data and exports cannot be recalled. Home Assistant's own maps, history, tracker states and permissions are separate. Review them independently, especially if you have guest accounts.
+
+## 4. Test the family features
+
+- **Map** shows last reported positions, accuracy, time and available battery readings. The page polls every 15 seconds. This does not force a phone update. A stale pin may be hours old. Choose a person to see coordinates or their history. Drag to pan and use the zoom and fit buttons. Closely spaced pins can be offset for readability.
+- **History** shows one local calendar day of recorded positions, place transitions and CSV export. Dashed lines show intervals over 30 seconds. Gaps longer than five minutes break the path. Lines connect samples and do not follow roads.
+- **Family** displays the latest 120 posts and events. Try a message and an **I'm safe** check-in from a second account. A timed check-in can be cancelled or cleared by checking in. An overdue timer posts an alert once the app and Core are running. A manual help request requires confirmation. Agree on a separate emergency contact plan.
+- **Phone alerts** start off. Once a target is linked, its owner can opt in under Settings. Generic updates, overdue notices and help requests go only to enabled targets. Test with an ordinary message from another account. No delivery receipt is available. Updated places, low battery at 15% or less, stale locations, newly detected high-speed events and completed trips also appear in the feed. A battery alert resets above 20%.
+- **Find my phone** — With sharing and phone alerts enabled, use **Request my phone location** under Settings. This sends a Companion location request only to your own configured target, limited to once per minute. The operating system may delay or ignore it. This cannot locate a powered-off phone.
+- **Extra foreground GPS** is optional. From the linked phone, while parked or as a passenger, enable it in Settings. This samples the device currently displaying Kinway. HTTPS, browser permissions and an awake foreground page are required. Stop it in Settings when finished. Background tracking normally comes from Companion.
+
+## 5. Read a driving report
+
+After a normal trip, wait for a stop or about five minutes without another fix. Open **Drives** and select the person and period. Choose a trip for its route, elapsed time, speed chart, event times and data coverage. Mark your own trip as **Driver**, **Passenger** or **Unsure**. Passenger trips remain in history and CSV but are excluded from totals. Unclassified trips count in totals. Reports use the viewer's calendar and group by trip start. The CSV uses UTC timestamps.
+
+| Measurement | How to interpret it |
+| --- | --- |
+| Trip detection | At least two credible movement segments near or above 6.7 m/s, at least 200 m of travel and at least 10 seconds elapsed. A 150-second observed stop or a gap over five minutes ends a candidate. Bikes, trains and passenger journeys can qualify. |
+| Distance and speed | Straight-line distances between accepted moving points. Mean speed divides that distance by elapsed time. Peak uses available phone speeds or segment estimates where missing. The speed graph uses reported speeds only. |
+| High speed | Each crossing of your chosen threshold starts an episode. The app does not know the posted speed limit. |
+| Braking and acceleration | Estimated when two reported speeds are 1–6 seconds apart, both accuracy radii are at most 20 m, and the average change reaches ±2.7 m/s². These are adjustable-in-code heuristics, not calibrated vehicle telemetry. Even five-second sampling can miss short events. |
+| Screen wakes | A linked screen sensor switching from off to on near a moving sample. This cannot show who used the phone or whether anyone touched it. |
+| Missing evidence | Sparse GPS flags an interval over 30 seconds or accuracy worse than 40 m. Fixes older than five minutes, duplicates, poor accuracy over 100 m and implausible jumps are filtered. No data and zero recorded events both require caution. |
+
+Check a familiar route against the timestamps on both phones. Try both the selected and a blocked non-admin account. Verify that pausing removes the current pin, that new points stop, and that an ordinary family message reaches your opted-in devices. Only use the app as a supplementary source of information.
+
+## 6. Maps, storage and privacy
+
+### Install, update or remove an offline map
+
+1. Sign in as a Home Assistant administrator. Open **Kinway → Settings → Offline street maps**. Other authorized members can view installed maps. Only administrators can manage files.
+2. The default **Canada** collection includes all 10 provinces and 3 territories. Choose the region in the dropdown or type its name. For other countries, switch to **All regions**. The local catalog lists 369 choices including Canada. There is no automatic country detection and no nationwide Canada package. Add neighboring regions separately.
+3. **Check size** is optional. **Download map** also checks the size and free space before asking you to confirm. Kinway uses the server’s disk. For Canadian files, it checks for at least six times the download size plus 512 MiB of free space to allow for indexing. Other files require the download size plus 3% and the same reserve. These are estimates. Keep extra space available for Home Assistant, recordings and backups.
+4. Follow progress through downloading, building or checking the file, and installation. One job runs at a time. You may close this page while Kinway runs. Large provinces can require several GB and take considerably longer on low-power devices. Avoid restarting the server during a download. If you cancel or lose power, retry from the beginning. The previous copy remains active until the new one passes checks.
+5. When **Installed** appears, open **Map**, **History** or a trip in **Drives**. Maps activate without a restart. If another open tab shows the previous map, reload that tab. Use **Update map** to get a fresh copy or **Remove** to delete a downloaded region without deleting trip history. These actions affect the household. There are no scheduled or background map updates unless an administrator starts one.
+
+### Canada and data coverage
+
+The prior catalog only included ready-made Shortbread packages. [Geofabrik’s Canada directory](https://download.geofabrik.de/north-america/canada.html) offers individual OpenStreetMap extracts for every province and territory. Kinway downloads the chosen extract and builds a local spatial index for streets, road names, place names and some rivers, parks and water features. It omits detailed building footprints, ocean fills and complex area relations. Map detail and completeness depend on the source data. A blank edge or a grid can indicate missing coverage. The app does not invent missing street names.
+
+Maps in other regions use Geofabrik Shortbread 1.0 vector packages. Existing supported MBTiles files in the public app configuration folder are still read at startup. Downloaded maps take priority over legacy raster maps. Legacy files stay in their original location and are not removed by the new controls.
+
+### Privacy and storage
+
+Catalog browsing and searching happen locally. **Check size**, **Download map** and **Update map** contact download.geofabrik.de for a broad region. Geofabrik can observe the server's public IP address, the region requested and the time. Kinway does not send GPS points, names, trip history or Home Assistant credentials. The map worker gets only the selected catalog identifier and a storage path. It does not receive the Supervisor token.
+
+Installed maps and temporary files use private storage under `/data/maps`. They can increase the size of app backups. Temporary data is cleared after the job or on the next app start. The phone still needs to reach your Home Assistant server. Road matching and viewing use local tiles through authenticated ingress with no online fallback.
+
+**How to read a trip** — Dots show recorded phone positions. Green lines connect samples. Dashes denote more than 30 seconds between fixes and lines stop across gaps over five minutes. The app estimates street names by comparing fixes to named street lines in the local tiles. It skips fixes with an accuracy radius over 25 m, ignores ambiguous nearby roads and requires repeated matches for the trip list. Long trips can be sampled. It cannot identify every turn, tell which level of a bridge you used, or recover an exact road when GPS is sparse. It does not invent a route across missing data. Closely spaced pins may be offset on the map. Use the numeric coordinates and accuracy for precision.
+
+The installable package contains no region data. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Regional map packages and catalog from [Geofabrik](https://download.geofabrik.de/). The app uses a local renderer for the [Shortbread schema](https://shortbread-tiles.org/schema/1.0/).
+
+### Private storage
+
+Kinway stores its own SQLite database and journal in private app storage under `/data`. It does not use Life360, Arity, online mapping, geocoding, external scripts or analytics. The database is not independently encrypted. Protect your Home Assistant machine and backups. Phone OS location services, Companion, remote access, Home Assistant Recorder, any cloud backups and any installed integrations have their own data handling. Optional Companion push may use Apple or Google. Kinway sends generic notification text or a location-request command without names, messages or coordinates. Leave phone alerts disabled if you want only in-app events.
+
+Sharing is for **one household**. Every authorized user can see and export every active member's retained history, including history from before they were added. Pausing hides the current marker but retained history can still reveal the last position. Review membership before sharing. **Delete my records** stops sharing and clears that user's points, trips, timer and posts from Kinway. Administrators can also erase individual records. A shorter retention period prunes older data on save, then hourly. Erasure does not purge Home Assistant, device histories, copies held by other people, backups or previous exports.
+
+## Technical notes
+
+The app uses Home Assistant ingress on internal port 8099 and accepts only the Supervisor ingress peer. No host port is published. It requires the privileged Home Assistant Core API permission to read users, observe state changes and invoke selected Companion notification services. The Supervisor token stays in the backend. The app consumes the Core event stream and holds the entity catalog in memory. Only configured sharing accounts are recorded. Access fails closed if user verification is unavailable. The user directory refreshes about every 45 seconds. Unavailable connections can lose data. There is no automatic backfill, multi-household separation, commercial dispatch, theft insurance or monitored emergency service.
+
+The repository includes readable source and tests. With Node.js 24 in the kinway app subfolder run `node --test test/family.test.mjs test/maps.test.mjs test/downloads.test.mjs`. Tests use synthetic data and a simulated Core connection. They do not verify your phone or your installed Supervisor. Back up securely before updating through Home Assistant.
+
+### References
+
+- [Install a local Home Assistant app](https://developers.home-assistant.io/docs/apps/tutorial/) and [ingress authentication](https://contributors.home-assistant.io/apps/guides/ingress/)
+- [Home Assistant Core API access](https://developers.home-assistant.io/docs/apps/communication/) and [conditional dashboard cards](https://www.home-assistant.io/dashboards/conditional/)
+- [Companion location behavior on both platforms](https://companion.home-assistant.io/docs/core/location/), [notification commands](https://companion.home-assistant.io/docs/notifications/notification-commands/) and [local push](https://companion.home-assistant.io/docs/notifications/notification-local/)
+
+- [Custom app repositories](https://contributors.home-assistant.io/apps/guides/repository/)

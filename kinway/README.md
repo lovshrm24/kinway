@@ -1,0 +1,9 @@
+# Kinway
+
+One private household can share phone locations, review driving reports, post check-ins and manage offline maps through Home Assistant. The app works with the Android and iOS Companion apps. Administrators choose who can open Kinway, and each participant controls their own sharing.
+
+Locations and trip history live in the app’s private storage. Regional map downloads disclose the server IP and selected region to Geofabrik. Optional phone alerts may pass through Apple or Google. Review the permissions and data handling before installation.
+
+**Safety** — GPS samples can be sparse. Speed, street names and drive events are estimates. Kinway cannot detect crashes, contact emergency services or guarantee alert delivery.
+
+[Installation and updates](https://github.com/lovshrm24/kinway#install-from-the-home-assistant-app-store) · [Setup guide](https://github.com/lovshrm24/kinway/blob/main/kinway/DOCS.md) · [Changelog](https://github.com/lovshrm24/kinway/blob/main/kinway/CHANGELOG.md)

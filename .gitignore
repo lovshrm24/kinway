@@ -1,0 +1,21 @@
+# Keep local runtime data and development artifacts out of Git.
+data/
+maps/
+work/
+outputs/
+.env*
+secrets.yaml
+options.json
+*.sqlite*
+*.db*
+*.kwmap
+*.mbtiles
+*.pbf
+*.csv
+*.log
+*.pem
+*.key
+*.zip
+node_modules/
+.DS_Store
+Thumbs.db

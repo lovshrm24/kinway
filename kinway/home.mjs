@@ -1,0 +1,102 @@
+// Supervisor's Core proxy. No family data or access token goes to external APIs.
+import {now} from './family.mjs';
+export async function appPath(token,request=fetch){
+  try{
+    const response=await request('http://supervisor/addons/self/info',{
+      headers:{Authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(5000)
+    });
+    if(!response.ok)return null;
+    const {data}=await response.json();
+    if(typeof data?.slug==='string'&&/^(local|[a-f0-9]{8})_kinway$/.test(data.slug))
+      return '/app/'+data.slug;
+  }catch{}
+  return null;
+}
+export function connect(family,token,Socket=WebSocket,lookup=appPath){
+  let ws, seq, pending, eventId, connected=false, verified=0, lastPong=0, nextRefresh=0, retry, stopped=false;
+  let path=null;
+  async function discover(){path=await lookup(token)}
+  let pushError=0;
+  const ready=()=>connected&&verified>now()-95&&lastPong>now()-60;
+  function request(type,args,done){
+    if(ws.readyState!==1)return;
+    const id=++seq;
+    if(done) pending.set(id,done);
+    ws.send(JSON.stringify({id,type,...args}));return id;
+  }
+  function refresh(){
+    if(!path)void discover();
+    nextRefresh=now()+45;
+    request('config/auth/list',{},(result,ok)=>{
+      if(!ok||!Array.isArray(result)){
+        verified=0;console.warn('Cannot verify Home Assistant users. Access locked.');return;
+      }
+      family.setUsers(result);verified=now();
+    });
+  }
+  function load(){
+    eventId=request('subscribe_events',{event_type:'state_changed'},(_,ok)=>{
+      if(!ok)ws.close();
+    });
+    refresh();
+    request('get_services',{},(r,ok)=>{
+      if(ok)family.catalog.mobile=Object.keys(r.notify||{}).filter(k=>/^mobile_app_[a-z0-9_]+$/.test(k)).sort();
+    });
+    request('get_states',{},(states,ok)=>{
+      if(!ok){ws.close();return}
+      const entityIds=prefix=>states.map(s=>s.entity_id).filter(k=>k.startsWith(prefix)).sort();
+      Object.assign(family.catalog,{trackers:entityIds('device_tracker.'),sensors:entityIds('sensor.'),
+        screens:entityIds('binary_sensor.'),zones:states.filter(s=>s.entity_id.startsWith('zone.'))
+        .map(s=>({id:s.entity_id,name:s.attributes.friendly_name||s.entity_id,
+          lat:s.attributes.latitude,lon:s.attributes.longitude,radius:s.attributes.radius}))
+        .filter(z=>[z.lat,z.lon,z.radius].every(Number.isFinite)&&z.radius>0)});
+      for(const s of states)family.state(s);
+      connected=true;
+    });
+  }
+  function start(){
+    if(stopped)return;
+    connected=false; verified=0; seq=0;pending=new Map();
+    lastPong=now();
+    const socket=ws=new Socket('ws://supervisor/core/websocket');
+    socket.onmessage=({data})=>{
+      if(socket!==ws)return;
+      try{
+        const m=JSON.parse(data);
+        if(m.type==='auth_required')socket.send(JSON.stringify({type:'auth',access_token:token}));
+        if(m.type==='auth_ok')load();
+        if(m.type==='auth_invalid')socket.close();
+        if(m.type==='pong')lastPong=now();
+        if(m.type==='result'){const cb=pending.get(m.id);pending.delete(m.id);cb?.(m.result,m.success)}
+        if(m.type==='event'&&m.id===eventId&&ready()){
+          const s=m.event.data.new_state;
+          if(s)family.state(s);
+        }
+      }catch{console.warn('Core event failed. Reconnecting.');socket.close()}
+    };
+    socket.onerror=()=>socket.close();
+    socket.onclose=()=>{
+      if(socket!==ws)return;
+      connected=false;
+      if(!stopped)retry=setTimeout(start,5000);
+    };
+  }
+  family.send=(target,kind)=>{
+    if(!ready()||!family.catalog.mobile.includes(target)){pushError=now();return}
+    const message=kind==='locate'?'request_location_update':
+      kind==='help'?'A family member requested help. Open Kinway now.':
+      kind==='timer'?'A check-in is overdue. Open Kinway.':'New family update. Open Kinway.';
+    request('call_service',{domain:'notify',service:target,service_data:{message}},(_,ok)=>{
+      if(!ok)pushError=now();
+    });
+  };
+  const timer=setInterval(()=>{
+    if(now()-lastPong>55){ws.close();return}
+    if(connected){
+      request('ping',{});
+      if(nextRefresh<=now())refresh();
+    }
+  },15000);
+  start();
+  return {ready,appPath:()=>path,warning:()=>pushError>now()-3600,stop(){stopped=true;clearTimeout(retry);clearInterval(timer);ws.close()}};
+}

@@ -1,4 +1,5 @@
 import './public/metrics.js';
+import {validAlerts,permitted,choices,notificationText} from './notifications.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {distance,fix,hits,step,gap,parked} from './drive.mjs';
 
@@ -8,7 +9,7 @@ export function check(ok,message='Invalid request',status=400){
 }
 export function validProfile(p){
   const range=(v,a,b)=>v==null||Number.isFinite(v)&&v>=a&&v<=b;
-  return range(p.limit,20,250)&&range(p.accel,1,10)&&range(p.brake,1,10)&&
+  return validAlerts(p.alerts)&&range(p.limit,20,250)&&range(p.accel,1,10)&&range(p.brake,1,10)&&
     (p.alias==null||p.alias===''||typeof p.alias==='string'&&/^[a-z][a-z0-9_]{0,31}$/.test(p.alias))&&
     (p.events==null||typeof p.events==='boolean')&&(!p.events||!!p.alias);
 }
@@ -46,13 +47,18 @@ export class Family {
     for(const uid of Object.keys(this.live)) if(!this.access(uid) && (this.live[uid].since||this.live[uid].due)) this.pause(uid);
   }
   members(){return this.users.filter(u=>this.access(u.id))}
-  emit(uid,kind,body,t=now()){
-    this.db.prepare('INSERT INTO feed VALUES (?,?,?,?)').run(uid,t,kind,body);
+  notify(uid,kind,t,info={}){
+    if(!this.access(uid)||now()-t>=120)return;
     for(const u of this.members()){
       const p=this.cfg.people[u.id];
-      if(p?.notify && p.push && (u.id!==uid || kind==='timer') && now()-t<120)
-        this.send(p.notify,kind);
+      if(!permitted(p,u.id,uid,kind,info.zone))continue;
+      const text=notificationText(p.alerts?.detail,kind,this.name(uid),info,this.cfg.units);
+      this.send(p.notify,kind,text);
     }
+  }
+  emit(uid,kind,body,t=now(),info={}){
+    this.db.prepare('INSERT INTO feed VALUES (?,?,?,?)').run(uid,t,kind,body);
+    if(!info.silent)this.notify(uid,info.direction||kind,t,info);
   }
   automation(uid,kind,details={}){
     const p=this.cfg.people[uid];
@@ -65,7 +71,7 @@ export class Family {
     const a=KinwayMetrics.assess(d);
     if(publish)this.automation(uid,'trip_ended',{distance_km:+(d.metres/1000).toFixed(2),duration_s:d.end-d.start,
       peak_kmh:Math.round(d.peak*3.6),score:a.score,gps:a.quality,...a.counts});
-    this.emit(uid,'trip','Trip ended'+(d.to?' near '+d.to:''),now());
+    this.emit(uid,'trip','Trip ended'+(d.to?' near '+d.to:''),now(),{drive:d,score:a.score,silent:!publish});
   }
   pause(uid,until=0){
     const l=this.live[uid];
@@ -91,6 +97,7 @@ export class Family {
     for(const u of this.users){
       const id=u.id,p=people[id]||{},old=this.cfg.people[id]||{};
       const m=next[id]={allow:u.admin?false:!!p.allow,push:!!old.push};
+      if(old.alerts)m.alerts=old.alerts;
       for(const [key,list] of Object.entries({tracker:'trackers',battery:'sensors',screen:'screens',notify:'mobile'})){
         const v=p[key]||'';
         check(!v||this.catalog[list].includes(v)||old[key]===v,'Unknown phone or sensor.');
@@ -115,7 +122,10 @@ export class Family {
       if(old.tracker!==m.tracker||old.screen!==m.screen||old.battery!==m.battery||
          !(m.allow||u.admin)) this.pause(id);
       if(!m.allow&&!u.admin){this.live[id].due=0;this.live[id].until=0;m.push=false}
-      if(old.notify!==m.notify)m.push=false;
+      if(old.notify!==m.notify){
+        m.push=false;
+        if(m.alerts)m.alerts={...m.alerts,detail:'private'};
+      }
       this.live[id].inside=null;
       this.persist(id);
     }
@@ -135,17 +145,21 @@ export class Family {
     if(l.inside) for(const z of zones){
       const is=inside.includes(z.id);
       if(is!==l.inside.includes(z.id)){
-          this.emit(uid,'place',(is?'Arrived at ':'Left ')+z.name,p.t);
+          this.emit(uid,'place',(is?'Arrived at ':'Left ')+z.name,p.t,{direction:is?'arrived':'departed',zone:z.id,place:z.name});
           if(now()-p.t<120)this.automation(uid,is?'arrived':'departed',{zone:z.id});
         }
     }
     l.inside=inside;
-    const before=l.drive?.valid?l.drive.events.length:0;
-    const profile=this.cfg.people[uid];
+    const previous=l.drive?.valid?l.drive:null;
+    const previousCount=previous?.events.length||0,profile=this.cfg.people[uid];
     l.drive=step(l.drive,a,p,(profile.limit??this.cfg.limit)/3.6,d=>this.finish(uid,d),profile);
+    const before=previous&&previous===l.drive?previousCount:0;
     if(l.drive?.valid&&now()-p.t<120){
-      for(const e of l.drive.events.slice(before))if(now()-e.t<120&&e.kind!=='screen')
+      if(previous!==l.drive)this.notify(uid,'start',p.t);
+      for(const e of l.drive.events.slice(before))if(now()-e.t<120&&e.kind!=='screen'){
+        if(e.kind==='braking'||e.kind==='acceleration')this.notify(uid,e.kind,e.t);
         this.automation(uid,e.kind,e.kind==='speed'?{speed_kmh:Math.round(e.value*3.6)}:{change_ms2:+e.value.toFixed(2)});
+      }
     }
     if(l.drive?.valid&&l.drive.events.slice(before).some(e=>e.kind==='speed'))
       this.emit(uid,'speed','Above the configured speed threshold',p.t);
@@ -179,7 +193,9 @@ export class Family {
   }
   battery(uid,v,t){
     const l=this.live[uid];if(!Number.isFinite(v)||v<0||v>100||t<l.since||t<(l.battery?.t||0))return;
-    if(v<10&&(l.battery?.v??100)>=10&&now()-t<120)this.automation(uid,'battery_low',{percent:v});
+    if(v<10&&(l.battery?.v??100)>=10&&now()-t<120){
+      this.automation(uid,'battery_low',{percent:v});this.notify(uid,'battery_low',t);
+    }
     l.battery={v,t};
     if(v<=15&&!l.low){this.emit(uid,'battery','Battery at '+v+'%',t); l.low=true}
     if(v>20)l.low=false;
@@ -229,7 +245,7 @@ export class Family {
     const {people,...settings}=this.cfg;
     const me=this.user(uid);
     return {me,settings,eventAlias:people[uid]?.alias,events:!!people[uid]?.events,zones:this.zones,phone:people[uid]?.tracker,notify:people[uid]?.notify,
-      canPush:!!people[uid]?.notify,push:!!people[uid]?.push,
+      canPush:!!people[uid]?.notify,push:!!people[uid]?.push,alerts:choices(this,uid),
       members:this.members().map(u=>{
         const l=this.live[u.id]||empty(),m=people[u.id];
         return {...u,linked:!!m?.tracker,screen:!!m?.screen,sharing:!!l.since,until:l.until,
@@ -237,7 +253,8 @@ export class Family {
       }),
       feed:this.db.prepare('SELECT * FROM feed ORDER BY t DESC,rowid DESC LIMIT 120').all()
         .filter(f=>this.access(f.uid)),
-      setup:me.admin?{people,users:this.users,...this.catalog}:undefined};
+      setup:me.admin?{people:Object.fromEntries(Object.entries(people).map(([id,{alerts,...rest}])=>[id,rest])),
+        users:this.users,...this.catalog}:undefined};
   }
   action(uid,b){
     check(this.access(uid),'Access denied',403);
@@ -256,6 +273,16 @@ export class Family {
       case 'events':
         check(m?.tracker&&m.alias&&typeof b.on==='boolean','Ask an administrator to assign an automation alias and tracker.');
         m.events=b.on;this.put('family',this.cfg);break;
+      case 'notifications':{
+        check(m?.notify&&b.target===m.notify,'Your linked phone changed. Reopen Settings and check the target.',409);
+        check(typeof b.on==='boolean'&&b.alerts&&validAlerts(b.alerts),'Invalid notification choices.');
+        const ids=Object.keys(b.alerts.members),zones=new Set(this.zones.map(z=>z.id));
+        check(ids.length===this.members().length&&ids.every(id=>this.access(id))&&
+          Object.values(b.alerts.members).every(r=>[...r.arrived,...r.departed].every(z=>zones.has(z))),
+          'Members or places changed. Reopen Settings and review your choices.',409);
+        const next={...this.cfg,people:{...this.cfg.people,[uid]:{...m,push:b.on,alerts:b.alerts}}};
+        this.put('family',next);this.cfg=next;break;
+      }
       case 'push':
         check(m?.notify,'Link a notification target first.');
         m.push=!!b.on;this.put('family',this.cfg);break;

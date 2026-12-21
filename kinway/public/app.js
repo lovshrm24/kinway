@@ -227,17 +227,16 @@ function settings(){
  const picker=(p,id,k,title,arr)=>`<label>${title}<select name="${id}-${k}">${option('','None',p[k])+[...new Set([...arr,p[k]])].filter(Boolean).map(v=>option(v,v,p[k])).join('')}</select></label>`;
  const card=['type: conditional','conditions:','  - condition: user','    users:',...data.members.map(u=>'      - '+JSON.stringify(u.id)),'card:','  type: button','  name: Kinway','  icon: mdi:map-marker-account','  tap_action:','    action: navigate','    navigation_path: '+data.appPath].join('\n');
  return heading('Settings',data.me.name+' · '+(data.me.admin?'Administrator':'Family member'))+
- `<div class="grid"><div class="stack">${s&&!demo?KinwayBackup.panel():''}${s?mapSettings():''}<div class="panel"><div class="line"><h2>My location</h2>${chip(status(me),me.sharing?'':'gray')}</div>
+ `<div class="grid"><div class="stack">${PhoneAlerts.panel()}${s&&!demo?KinwayBackup.panel():''}${s?mapSettings():''}<div class="panel"><div class="line"><h2>My location</h2>${chip(status(me),me.sharing?'':'gray')}</div>
  <p>Everyone with access, including future members, can see shared locations, saved trips and messages. Pausing hides your last pin and stops new recording here. Home Assistant may still track your phone separately.</p>
  ${data.phone?'<p>Linked phone · '+esc(data.phone)+'</p>':''}
  ${data.eventAlias&&data.phone?`<details><summary>Home Assistant events · ${data.events?'On':'Off'}</summary>
  <p>While sharing, send zone IDs, driving events, trip totals, GPS rating, score and low battery alerts to Home Assistant as <b>${esc(data.eventAlias)}</b>. Other users and integrations may see or retain these events outside Kinway. No coordinates or messages are included.</p>
  <div class="space">${btn('events',data.events?'Disable events':'Enable events','subtle')}${data.events&&me.sharing?btn('testEvent','Send test event'):''}</div></details>`:''}
  ${data.notify?'<p>Alert target · '+esc(data.notify)+'</p>':''}
- ${data.push&&me.sharing?'<div class="space">'+btn('locate','Request my phone location','subtle','Map')+'</div>':''}
+ ${data.canPush&&me.sharing?'<div class="space" id="locatePhone" '+(data.push?'':'hidden')+'>'+btn('locate','Request my phone location','subtle','Map')+'</div>':''}
  <div class="actions space">${!me.linked?'Ask an administrator to link your phone below.':me.sharing?btn('hour','Pause 1 hour')+btn('pause','Pause indefinitely'):btn('share','Start sharing','primary')}</div>
  ${me.sharing?`<details><summary>Extra foreground GPS</summary><p>Use only while parked or as a passenger. Uses this device while the page is open and awake. Requires location permission and a secure connection. Browser or iOS restrictions may interrupt recording.</p><div class="actions space">${btn('gps',watch===null?'Start foreground GPS':'Stop foreground GPS','subtle')}</div></details>`:''}
- <details><summary>Phone alerts · ${data.push?'On':'Off'}</summary><p>Optional generic alerts may pass through Apple or Google. No coordinates, names or message contents are sent in the alert.</p><div class="actions space">${data.canPush?btn('push',data.push?'Disable alerts':'Enable alerts'):'No notification target assigned.'}</div></details>
  <details><summary>Delete my records</summary><p>Stops sharing and clears your locations, trips, timer and posts in Kinway. Backups, exports and Home Assistant data are separate.</p><div class="space">${btn('erase:'+me.id,'Erase my data','danger')}</div></details></div>
  ${s?`<form id="setup" class="stack"><div class="panel"><h2>Access & phones</h2><p>Administrators always have access. Allow only trusted users. Assign each consenting person their own GPS tracker. Changing sensors pauses their sharing.</p>
  ${s.users.map(u=>{const p=s.people[u.id]||{};return `<details open><summary>${esc(u.name)} · ${u.admin?'Admin':p.allow?'Allowed':'Blocked'} · ${u.id.slice(-6)}</summary>
@@ -283,6 +282,7 @@ function render(){
  ${data.pushError?'<div class="notice">A notification request failed recently. Check your phone settings.</div>':''}
  ${watch!==null?'<div class="notice">Foreground GPS is on. Stop it in Settings.</div>':''}
  ${({Map:overview,Drives:trip?detail:drives,Family:family,History:history,Settings:settings})[tab]()}</main>`;
+ PhoneAlerts.init();
  if(!demo)KinwayBackup.init();
  initMaps();Reports.init();drawMap();
 }
@@ -338,7 +338,6 @@ root.onclick=async e=>{
    case 'erase':if(confirm('Permanently erase Kinway records for '+(data.setup?.users.find(m=>m.id===v)?.name||self().name)+' and stop sharing?'))await change({type:'erase',uid:v},'Records erased');break;
    case 'testEvent':if(demo)toast('Sample only. No event sent.');else {await api({type:'testEvent'});toast('Home Assistant accepted the test event.')}break;
    case 'events':if(data.events||confirm('Send your activity to Home Assistant outside Kinway’s access controls while sharing?'))await change({type:'events',on:!data.events},'Automation preferences updated');break;
-   case 'push':await change({type:'push',on:!data.push});break;
    case 'locate':await change({type:'locate'},'Location requested. The phone may take time to respond.');break;
    case 'gps':gps();break;
    case 'copy':await navigator.clipboard.writeText(root.querySelector('[data-act="copy"]').parentElement.querySelector('pre').textContent);toast('Card copied');break;

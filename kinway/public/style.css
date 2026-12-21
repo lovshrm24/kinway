@@ -38,6 +38,18 @@ label{display:grid;gap:6px;font-size:13px;color:var(--muted);font-weight:550}sel
 details{padding:16px 0;border-bottom:1px solid var(--line)}summary{font-weight:600;cursor:pointer}
 pre{overflow:auto;background:#f3f6f2;padding:12px;font-size:12px}#toast:not(:empty){position:fixed;bottom:95px;left:50%;transform:translateX(-50%);z-index:20;padding:14px 20px;background:var(--ink);color:#fff;box-shadow:0 4px 20px #1224;border-radius:15px;width:max-content;max-width:90%}
 .empty{text-align:center;padding:30px 10px}.tiny{font-size:12px}.right{text-align:right}.strip{padding:7px;background:#ffeabb;text-align:center;color:#754d12;font-size:13px}
+#phoneAlerts{overflow-wrap:anywhere}
+#phoneAlerts h3{font-size:15px;margin:18px 0 9px}
+#phoneAlerts small,#alertResult{margin-top:8px}
+#phoneAlerts summary .chip{float:right;margin-left:6px}
+#phoneAlerts .check{font-size:14px;min-height:36px;gap:8px}
+#phoneAlerts input[type=checkbox]{flex-shrink:0;margin:0}
+#phoneAlerts .alertMember[open] summary{margin-bottom:14px}
+#phoneAlerts .alertMember .actions button{font-size:13px;padding:8px 12px;min-height:36px}
+.alertChoices,.alertZone{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(148px,100%),1fr));gap:3px 12px}
+.alertZone{border-top:1px solid var(--line);padding:9px 0;grid-template-columns:1fr 1fr}
+.alertZone b{grid-column:1/-1;font-size:14px}
+@media(min-width:550px){.alertZone{grid-template-columns:1fr 104px 94px;align-items:center}.alertZone b{grid-column:auto}}
 .replay input{accent-color:var(--green);padding:0;margin:18px 0;cursor:pointer}
 .replay #play{min-width:82px;background:var(--green);color:white}
 #playTime,#reading,#buckets{font-variant-numeric:tabular-nums}

@@ -6,6 +6,10 @@ Locations and trip history live in the app’s private storage. Regional map dow
 
 **Safety** — GPS samples can be sparse. Speed, street names and drive events are estimates. Kinway cannot detect crashes, contact emergency services or guarantee alert delivery.
 
+## Personal notifications in 0.6.0
+
+In **Settings → My notifications**, choose a different set of arrivals, departures, driving alerts, battery warnings and family updates for each person. Test your linked phone and choose the level of detail shown. [Set up personal notifications](kinway/DOCS.md#choose-notifications-by-member) without a blueprint or automation.
+
 ## Driving reports and automations in 0.5.0
 
 Review scored trips, GPS coverage, daily, weekly and monthly comparisons, speed-colored playback and event markers. Set thresholds by member. Update existing Canadian maps to pick up available road speed tags. [Read the driving guide](kinway/DOCS.md#scores-and-comparisons).

@@ -100,11 +100,20 @@ export function connect(family,token,Socket=WebSocket,lookup=appPath,post=publis
     if(!ready()||stopped)return;
     post(token,payload).catch(()=>{eventError=now()});
   };
-  family.send=(target,kind)=>{
+  function testPhone(uid,target){
+    const p=family.cfg.people[uid];
+    if(!ready()||!p?.notify||target!==p.notify||!family.catalog.mobile.includes(target))return false;
+    return new Promise(resolve=>{
+      const timeout=setTimeout(()=>resolve(false),7000);
+      request('call_service',{domain:'notify',service:p.notify,service_data:{message:'Kinway test notification. Your phone is connected.'}},
+        (_,ok)=>{clearTimeout(timeout);resolve(ok)});
+    });
+  }
+  family.send=(target,kind,text)=>{
     if(!ready()||!family.catalog.mobile.includes(target)){pushError=now();return}
-    const message=kind==='locate'?'request_location_update':
+    const message=text||(kind==='locate'?'request_location_update':
       kind==='help'?'A family member requested help. Open Kinway now.':
-      kind==='timer'?'A check-in is overdue. Open Kinway.':'New family update. Open Kinway.';
+      kind==='timer'?'A check-in is overdue. Open Kinway.':'New family update. Open Kinway.');
     request('call_service',{domain:'notify',service:target,service_data:{message}},(_,ok)=>{
       if(!ok)pushError=now();
     });
@@ -117,5 +126,5 @@ export function connect(family,token,Socket=WebSocket,lookup=appPath,post=publis
     }
   },15000);
   start();
-  return {ready,testEvent,eventWarning:()=>eventError>now()-3600,appPath:()=>path,warning:()=>pushError>now()-3600,stop(){stopped=true;clearTimeout(retry);clearInterval(timer);ws.close()}};
+  return {ready,testEvent,testPhone,eventWarning:()=>eventError>now()-3600,appPath:()=>path,warning:()=>pushError>now()-3600,stop(){stopped=true;clearTimeout(retry);clearInterval(timer);ws.close()}};
 }

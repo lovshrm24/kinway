@@ -1,3 +1,10 @@
+# 0.6.0
+
+- Choose alerts for each family member under Settings → My notifications. Pick arrivals and departures separately for every selected zone.
+- Choose drive starts, completions, speed, braking, acceleration, low battery, stale location, help, check-ins, overdue timers and messages.
+- Test your own linked phone and choose private, activity-only or detailed notifications. No blueprint or automation is required.
+- Keep existing alerts working until recipients save their own choices. Include saved choices in encrypted backups.
+
 # 0.5.0
 
 - Add trip and member scores, GPS reliability ratings, per-member thresholds and calendar comparisons. Score fields are also in the trip CSV.

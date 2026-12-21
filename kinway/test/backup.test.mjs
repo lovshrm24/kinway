@@ -82,6 +82,20 @@ test('Restore retains personal thresholds and alias without restoring event cons
   assert.deepEqual(to.f.cfg.people[B],{...source.f.cfg.people[B],events:false});
   assert.equal(to.f.sharing(B),false);
 });
+test('Per-member notification choices and phone opt-in survive a backup round trip',async t=>{
+  const source=fixture(t,true),to=fixture(t);
+  source.f.catalog.mobile=['mobile_app_example'];
+  const cfg=structuredClone(source.f.cfg);
+  cfg.people[A].notify='mobile_app_example';source.f.configure(cfg);
+  const alerts={detail:'activity',members:{
+    [A]:{topics:['timer'],arrived:[],departed:[]},
+    [B]:{topics:['trip','help'],arrived:[],departed:['zone.house']}
+  }};
+  source.f.action(A,{type:'notifications',on:true,alerts,target:'mobile_app_example'});
+  const {id}=await upload(to,await save(source));
+  await to.call({op:'restore',id,confirm:'RESTORE'});
+  assert.deepEqual(to.f.cfg.people[A].alerts,alerts);assert.equal(to.f.cfg.people[A].push,true);
+});
 test('Reject wrong password, tampering, truncation, unrelated household or a changed administrator',async t=>{
   const source=fixture(t,true),to=fixture(t,true),file=await save(source);
   const before=records(to.f);

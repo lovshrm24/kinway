@@ -1,3 +1,11 @@
+# 0.5.0
+
+- Add trip and member scores, GPS reliability ratings, per-member thresholds and calendar comparisons. Score fields are also in the trip CSV.
+- Replay a trip with a speed-colored route and numbered events. Inspect mapped speed limits where offline vector data contains explicit values.
+- Keep older Canadian maps readable. Use Update map once to retain available speed tags.
+- Publish optional Home Assistant events through the Core API. Each member chooses whether to enable them. Includes an automation blueprint and example template sensors.
+- Keep existing settings, history and encrypted backup support. Restoring a backup disables automation sharing until each member opts in again.
+
 # 0.4.0
 
 - Add administrator-only encrypted backup and restore in Settings for transfers between local and GitHub installations on the same Home Assistant server.

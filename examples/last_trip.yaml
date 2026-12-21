@@ -1,0 +1,25 @@
+# Optional Home Assistant configuration.yaml example. Change driver_one to your alias.
+# If you already have template: in configuration.yaml, append just the list item.
+template:
+  - triggers:
+      - trigger: event
+        event_type: kinway_event
+        event_data:
+          member: "driver_one"
+          kind: trip_ended
+    sensor:
+      - name: Kinway last trip distance
+        unique_id: kinway_driver_one_last_distance
+        unit_of_measurement: km
+        state: "{{ trigger.event.data.distance_km }}"
+        attributes:
+          peak_kmh: "{{ trigger.event.data.peak_kmh }}"
+          duration_seconds: "{{ trigger.event.data.duration_s }}"
+          braking_events: "{{ trigger.event.data.braking }}"
+          acceleration_events: "{{ trigger.event.data.acceleration }}"
+          high_speed_events: "{{ trigger.event.data.speed }}"
+          gps_reliability: "{{ trigger.event.data.gps }}"
+      - name: Kinway last trip driving score
+        unique_id: kinway_driver_one_last_score
+        availability: "{{ trigger.event.data.score is not none }}"
+        state: "{{ trigger.event.data.score }}"

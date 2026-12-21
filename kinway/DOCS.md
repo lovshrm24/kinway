@@ -38,7 +38,7 @@ If the move fails, leave the local data intact. Stop the repository app before r
 ### What the Kinway file contains
 
 - Kinway settings, including access choices, phone and alert assignments, notification preferences, units, thresholds, retention period and selected zone IDs. The exporting administrator must still be an administrator on the destination. Existing Home Assistant accounts, device entities and zones stay in Home Assistant.
-- All retained GPS points, completed trips, event details, role labels, family messages, alerts and check-ins. Valid drives in progress are closed on import. Unfinished drives that have not qualified as trips keep their recorded points. Live sharing, scheduled resumes and active timers are reset for privacy. Check access carefully because restoring an older file can bring back removed permissions and previously deleted records.
+- All retained GPS points, completed trips, event details, role labels, family messages, alerts and check-ins. Valid drives in progress are closed on import. Unfinished drives that have not qualified as trips keep their recorded points. Live sharing, event opt-ins, scheduled resumes and active timers are reset for privacy. Check access carefully because restoring an older file can bring back removed permissions and previously deleted records.
 - A list of downloaded catalog regions in the preview. Offline tiles and manually supplied maps are separate. Existing destination maps stay in place. The restore process never requests maps over the internet. The Home Assistant dashboard, app startup options, credentials and server tokens are outside this file.
 - Normal retention rules continue after restore. Expired data can be pruned automatically. The file cannot recover data deleted before export. Keep the original encrypted file if you need a historical archive.
 
@@ -83,12 +83,52 @@ After a normal trip, wait for a stop or about five minutes without another fix. 
 | --- | --- |
 | Trip detection | At least two credible movement segments near or above 6.7 m/s, at least 200 m of travel and at least 10 seconds elapsed. A 150-second observed stop or a gap over five minutes ends a candidate. Bikes, trains and passenger journeys can qualify. |
 | Distance and speed | Straight-line distances between accepted moving points. Mean speed divides that distance by elapsed time. Peak uses available phone speeds or segment estimates where missing. The speed graph uses reported speeds only. |
-| High speed | Each crossing of your chosen threshold starts an episode. The app does not know the posted speed limit. |
-| Braking and acceleration | Estimated when two reported speeds are 1–6 seconds apart, both accuracy radii are at most 20 m, and the average change reaches ±2.7 m/s². These are adjustable-in-code heuristics, not calibrated vehicle telemetry. Even five-second sampling can miss short events. |
+| High speed | Each crossing of your chosen threshold starts an episode. Available mapped limits are shown separately in the trip detail. |
+| Braking and acceleration | Estimated when two reported speeds are 1–6 seconds apart, both accuracy radii are at most 20 m, and the average change reaches the member’s threshold (default ±2.7 m/s²). These estimates use phone measurements. Even five-second sampling can miss short events. |
 | Screen wakes | A linked screen sensor switching from off to on near a moving sample. This cannot show who used the phone or whether anyone touched it. |
 | Missing evidence | Sparse GPS flags an interval over 30 seconds or accuracy worse than 40 m. Fixes older than five minutes, duplicates, poor accuracy over 100 m and implausible jumps are filtered. No data and zero recorded events both require caution. |
 
 Check a familiar route against the timestamps on both phones. Try both the selected and a blocked non-admin account. Verify that pausing removes the current pin, that new points stop, and that an ordinary family message reaches your opted-in devices. Only use the app as a supplementary source of information.
+
+### Scores and comparisons
+
+Under **Drives**, choose a member or everyone. The driving score uses the selected report period. **Compare periods** shows the last seven calendar days, six Monday-based weeks or six months, subject to retention. It includes distance, time, trip count, event count and score. The current period and any period cut short by retention are labeled partial. Trips are assigned by their start time in your browser's local time. Missing data can also reflect when you started recording.
+
+Scores start at 100 per trip. Kinway subtracts 8 for each high speed episode, 6 for each hard brake and 4 for each rapid acceleration, down to zero. The result is a descriptive estimate. Longer trips allow more opportunities to record an event. A high score cannot establish safe driving. Screen wakes and estimated map limits do not affect the score. Individual and household averages weight each scored trip by distance. Passenger trips are excluded. Mark trips as a passenger when applicable.
+
+A usable speed pair requires measured speeds 1–6 seconds apart and both reported accuracy radii within 20 m. **High** GPS reliability requires at least 10 pairs, 80% paired moving segments, no sparse segments and at least 75% time coverage for new trips. **Low** indicates no segments, over 15% sparse segments or under 40% pair or time coverage. Other trips show **Fair**. This describes sampling, not certainty about who drove.
+
+Kinway withholds scores below 500 m, 60 seconds or 10 usable pairs, with more than 5% sparse segments, or with less than 70% pair or measured time coverage. Older trips lack pair durations. They use segment counts and a conservative eligibility check that excludes trips even when six seconds per pair could not cover 70% of the trip. The trip detail identifies these legacy estimates.
+
+In **Settings → Access & phones**, the administrator can override high speed (20–250 km/h), hard braking and rapid acceleration (1–10 m/s² each) for each member. Enter positive magnitudes. Leave fields blank to use the family speed threshold and 2.7 m/s² defaults. Thresholds are saved with each new trip. Editing them leaves existing events intact.
+
+### Replay and road limits
+
+Open a trip while parked. Select **Play**, choose 1× to 120× or drag the slider. Select a numbered timeline event to center the map on the reported fix or an estimated position between fixes. Use **Fit** to return to the route. The marker interpolates between points up to 30 seconds apart and disappears across longer gaps. Green, amber and red segments show reported speed below 80%, from 80% up to the threshold and at or above the trip threshold. Gray means unknown or poor coverage.
+
+**Likely streets** compares measured readings against explicit speed tags on consecutive clear matches. This happens on your device using local tiles. **Update map** once for any Canadian region downloaded before 0.5.0. Older files still render. Other vector maps may omit speed tags entirely. Raster maps have no road attributes. Numeric OpenStreetMap [maxspeed](https://wiki.openstreetmap.org/wiki/Key:maxspeed) values default to km/h. Explicit mph is converted. Unsupported, ambiguous, conditional or directional values may be unavailable. Signs, temporary restrictions, direction of travel and changes since the map download can differ. Follow posted signs.
+
+### Home Assistant automations
+
+Event sharing starts off. It uses the [Supervisor Core API](https://contributors.home-assistant.io/apps/guides/communication/) and [Home Assistant event triggers](https://www.home-assistant.io/docs/automation/trigger/). No extra access token or external webhook is needed.
+
+1. In **Kinway → Settings → Access & phones**, assign a unique alias such as `driver_one` to a linked member. Use lowercase letters, digits and underscores, starting with a letter. Choose any zones you need in **Places & reports**. Save settings.
+2. That member opens **Settings → My location → Home Assistant events** on their own account and chooses **Enable events**. Location sharing must also be active. If a different browser is already open, reload it first. Pausing stops future events. A backup restore or change to the alias or linked sensors requires fresh opt-in.
+3. Open **Home Assistant → Settings → Automations & scenes → Blueprints → Import blueprint**. Paste `https://github.com/lovshrm24/kinway/blob/main/blueprints/kinway_event.yaml` and review the [blueprint](https://github.com/lovshrm24/kinway/blob/main/blueprints/kinway_event.yaml). Create one automation per desired activity. Choose the alias, activity, optional zone and your own actions.
+4. To check delivery, listen for `kinway_event` in **Developer Tools → Events** and choose **Send test event** under **My location → Home Assistant events** while sharing. This sends only your alias and the kind `test`. Check a real change separately. The first position after startup or settings changes establishes a baseline. Events may be missed while Home Assistant is unavailable. They are not replayed on reconnect.
+
+| Example | Activity | Zone | Action to select |
+| --- | --- | --- | --- |
+| Arrival at school | Arrived at a place | Your selected school zone | Send a notification to your phone |
+| Finished journey | Journey ended | Leave blank | Send a notification or update a helper |
+| Low battery | Battery below 10 percent | Leave blank | Send a notification |
+| Driveway lights | Arrived at a place | Home | Turn on the driveway light |
+
+All events have `member` (alias) and `kind`. **arrived** and **departed** include `zone` (the zone entity ID). **battery_low** includes `percent` when the first fresh reading is under 10% or the value falls below 10%. This is separate from the 15% Kinway feed alert. **speed** includes `speed_kmh`. **braking** and **acceleration** include signed `change_ms2`. **trip_ended** includes `distance_km`, `duration_s`, `peak_kmh`, `gps`, `score` (null when unscored), and counts named `speed`, `braking` and `acceleration`. Trip summaries describe the trip at completion, before later role edits. Pausing or removing a member does not send a trip summary.
+
+For optional dashboard entities, [see the template sensor example](https://github.com/lovshrm24/kinway/blob/main/examples/last_trip.yaml). Update its alias and merge it into your Home Assistant configuration if desired. The blueprint works independently.
+
+**Privacy** — Alias, zone and driving activity can reveal habits. Home Assistant users and integrations outside Kinway may be able to see, retain, forward or imitate these events. Kinway sends no raw coordinates, account IDs, tracker IDs or message text in these events. Erasing Kinway records does not clear Home Assistant history or automation traces. Use the events for convenience only. Avoid automation that would unlock doors or perform other sensitive actions based on these events alone.
 
 ## 6. Maps, storage and privacy
 

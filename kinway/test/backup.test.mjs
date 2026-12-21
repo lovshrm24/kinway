@@ -72,6 +72,16 @@ test('Encrypted local to repository migration keeps routes, events, roles, feed,
   assert.deepEqual(readdirSync(to.base),[]);
   assert.equal(from.f.sharing(B),true);
 });
+test('Restore retains personal thresholds and alias without restoring event consent',async t=>{
+  const source=fixture(t,true),to=fixture(t);
+  const f=source.f;
+  f.configure({...f.cfg,people:{[B]:{...f.cfg.people[B],alias:'one',limit:65,brake:4,accel:3}}});
+  f.action(B,{type:'events',on:true});
+  const {id}=await upload(to,await save(source));
+  await to.call({op:'restore',id,confirm:'RESTORE'});
+  assert.deepEqual(to.f.cfg.people[B],{...source.f.cfg.people[B],events:false});
+  assert.equal(to.f.sharing(B),false);
+});
 test('Reject wrong password, tampering, truncation, unrelated household or a changed administrator',async t=>{
   const source=fixture(t,true),to=fixture(t,true),file=await save(source);
   const before=records(to.f);

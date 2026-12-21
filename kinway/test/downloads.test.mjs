@@ -55,9 +55,9 @@ function block(type,b){
 }
 test('Canadian conversion, persistent map lookup, street matching and local removal',async()=>{
  const tmp=mkdtempSync(join(tmpdir(),'kinway-')),path=join(tmp,'ca-ontario.kwmap');
- const strings=bytes(...['','highway','residential','name','Test Road'].map(s=>field(1,s)));
+ const strings=bytes(...['','highway','residential','name','Test Road','maxspeed','50'].map(s=>field(1,s)));
  const nodes=bytes(field(1,bytes(zz(5000000000),zz(1))),field(8,bytes(zz(460000000),zz(0))),field(9,bytes(zz(-630000000),zz(2000))),field(10,[0,0]));
- const way=bytes(field(2,[1,3]),field(3,[2,4]),field(8,bytes(zz(5000000000),zz(1))));
+ const way=bytes(field(2,[1,3,5]),field(3,[2,4,6]),field(8,bytes(zz(5000000000),zz(1))));
  const raw=bytes(field(1,strings),field(2,field(2,nodes)),field(2,field(3,way)));
  const src=join(tmp,'sample.osm.pbf');writeFileSync(src,bytes(block('OSMHeader',Buffer.alloc(0)),block('OSMData',raw)));
  let m;
@@ -66,6 +66,7 @@ test('Canadian conversion, persistent map lookup, street matching and local remo
   const map=regional(path),p={lon:-62.9999,lat:46,acc:4};
   const [x,y]=KinwayStreets.project(p).map(v=>Math.floor(v*16384));
   assert.equal(KinwayStreets.match(p,KinwayStreets.decode(map.image(14,x,y)),14),'Test Road');
+  assert.deepEqual(KinwayStreets.roadAt(p,KinwayStreets.decode(map.image(14,x,y)),14),{name:'Test Road',limit:50});
   map.close();m=new MapManager(tmp);assert.equal(m.status().installed[0].id,'ca-ontario');
   await m.action(true,{op:'remove',id:'ca-ontario'});assert.equal(m.current,null);assert.ok(existsSync(src));
  }finally{await m?.close();rmSync(tmp,{recursive:true,force:true})}

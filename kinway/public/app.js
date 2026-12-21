@@ -102,9 +102,9 @@ function drives(){
  `<div class="stats">${stat('Distance',dist(s.m),unit(),list.length+' trips')+stat('On the road',dur(s.t),'','Elapsed time')+stat('Top speed',list.length?speed(s.peak):'—',speedUnit(),'Observed or estimated')+stat('Average speed',s.t?speed(s.m/s.t):'—',speedUnit(),'Distance ÷ duration')}</div>
  <p>Includes ${list.filter(d=>d.role==='unknown').length} unclassified trips. Excludes ${all.length-list.length} marked passenger. Gaps can hide events and shorten distances.</p>
  <div class="grid"><div class="panel"><div class="line"><h2>Trip history</h2>${chip(all.length+' total','gray')}</div>
- ${all.slice(0,200).map(d=>{const u=member(d.uid);return `<button class="item row" data-act="trip:${trips.indexOf(d)}">${avatar(u)}<span class="flex"><b>${esc(d.from||'Start')} → ${esc(d.to||'End')}</b><small>${esc(u.name)} · ${stamp(d.start)}</small><small>${d.role==='unknown'?'Unclassified':d.role==='driver'?'Driver':'Passenger'}${d.sparse?' · Sparse GPS':''}</small></span><span class="right"><b>${dist(d.metres)} ${unit()}</b><small>${dur(d.end-d.start)}</small></span>${icon('next')}</button>`}).join('')||empty('No completed trips in this period. Check phone sharing in Settings.')}
+ ${all.slice(0,200).map(d=>{const u=member(d.uid);return `<button class="item row" data-act="trip:${trips.indexOf(d)}">${avatar(u)}<span class="flex"><b>${esc(d.from||'Start')} → ${esc(d.to||'End')}</b><small>${esc(u.name)} · ${stamp(d.start)}</small><small>${d.role==='unknown'?'Unclassified':d.role==='driver'?'Driver':'Passenger'}${d.sparse?' · Sparse GPS':''}</small>${Reports.badge(d)}</span><span class="right"><b>${dist(d.metres)} ${unit()}</b><small>${dur(d.end-d.start)}</small></span>${icon('next')}</button>`}).join('')||empty('No completed trips in this period. Check phone sharing in Settings.')}
  ${all.length>200?'<p>Newest 200 shown. CSV includes the full period.</p>':''}</div>
- <div class="stack"><div class="panel"><h2>Driving events</h2>${events(list)}<p class="tiny space">Estimates only. Screen wakes can be caused by notifications. A zero count cannot establish safe driving.</p></div>
+ <div class="stack">${Reports.scores(list)}${Reports.comparison()}<div class="panel"><h2>Driving events</h2>${events(list)}<p class="tiny space">Estimates only. Screen wakes can be caused by notifications. A zero count cannot establish safe driving.</p></div>
  <div class="panel"><h2>Distance by member</h2>${data.members.filter(u=>!filter||u.id===filter).map(u=>{
  const n=totals(list.filter(d=>d.uid===u.id)).m;return `<div class="space"><div class="line"><b>${esc(u.name)}</b><small>${dist(n)} ${unit()}</small></div><div class="bar"><i style="width:${s.m?100*n/s.m:0}%"></i></div></div>`
  }).join('')}</div></div></div>`;
@@ -122,10 +122,10 @@ function detail(){
  const d=trip,u=member(d.uid);
  return heading((d.from||'Start')+' → '+(d.to||'End'),u.name+' · '+stamp(d.start)+' – '+clock(d.end),btn('nav:Drives','All trips','','back'))+
  `<div class="stats">${stat('Distance',dist(d.metres),unit())+stat('Duration',dur(d.end-d.start))+stat('Top speed',speed(d.peak),speedUnit())+stat('Average speed',speed(d.metres/(d.end-d.start)),speedUnit())}</div>
- <div class="grid"><div class="stack">${mapBox()}<div class="panel"><h2>Route evidence</h2><p>Dots are phone fixes. Lines connect samples. Dashed sections have gaps over 30 seconds. Missing turns cannot be reconstructed.</p>
+ <div class="grid"><div class="stack">${mapBox()}${Reports.player()}<div class="panel"><h2>Route evidence</h2><p>Dots are phone fixes. Lines connect samples. Dashed sections have gaps over 30 seconds. Missing turns cannot be reconstructed.</p>
  ${data.atlas?.vector?'<div class="space"><h3>Likely streets</h3><p>Nearby road names estimated locally. Parallel roads, tunnels and junctions can be ambiguous. Select a street to zoom in.</p><div id="roads">Reading offline map…</div></div>':''}</div><div class="panel"><h2>Reported speed · ${speedUnit()}</h2>${chart(d)}<p>Lines break at 30-second gaps. The summary may also use estimated speeds between GPS points.</p></div></div>
- <div class="stack"><div class="panel"><h2>Trip role</h2>${u.id===data.me.id?`<div class="actions space">${['driver','passenger','unknown'].map((r,i)=>btn('role:'+r,['Driver','Passenger','Unsure'][i],d.role===r?'selected':'')).join('')}</div>`:`<p>${d.role==='unknown'?'Unclassified':esc(d.role)}</p>`}</div>
- <div class="panel"><h2>Event timeline</h2>${d.events.map(e=>`<div class="item line"><div><b>${kinds[e.kind]}</b><small>${clock(e.t)}</small></div>${chip(e.kind==='speed'?speed(e.value)+' '+speedUnit():e.kind==='screen'?'Wake':e.value.toFixed(1)+' m/s²','alert')}</div>`).join('')||empty('No events recorded.')}
+ <div class="stack">${Reports.review(d)}<div class="panel"><h2>Trip role</h2>${u.id===data.me.id?`<div class="actions space">${['driver','passenger','unknown'].map((r,i)=>btn('role:'+r,['Driver','Passenger','Unsure'][i],d.role===r?'selected':'')).join('')}</div>`:`<p>${d.role==='unknown'?'Unclassified':esc(d.role)}</p>`}</div>
+ <div class="panel"><h2>Event timeline</h2>${Reports.timeline(d)}
  <p>${route.length} GPS points · ${d.sparse} sparse or low-accuracy segments · ${d.paired} speed pairs suitable for acceleration estimates.</p>${!d.paired?'<p class="dangerText">Braking and acceleration unavailable.</p>':''}</div></div></div>`;
 }
 function history(){
@@ -230,6 +230,9 @@ function settings(){
  `<div class="grid"><div class="stack">${s&&!demo?KinwayBackup.panel():''}${s?mapSettings():''}<div class="panel"><div class="line"><h2>My location</h2>${chip(status(me),me.sharing?'':'gray')}</div>
  <p>Everyone with access, including future members, can see shared locations, saved trips and messages. Pausing hides your last pin and stops new recording here. Home Assistant may still track your phone separately.</p>
  ${data.phone?'<p>Linked phone · '+esc(data.phone)+'</p>':''}
+ ${data.eventAlias&&data.phone?`<details><summary>Home Assistant events · ${data.events?'On':'Off'}</summary>
+ <p>While sharing, send zone IDs, driving events, trip totals, GPS rating, score and low battery alerts to Home Assistant as <b>${esc(data.eventAlias)}</b>. Other users and integrations may see or retain these events outside Kinway. No coordinates or messages are included.</p>
+ <div class="space">${btn('events',data.events?'Disable events':'Enable events','subtle')}${data.events&&me.sharing?btn('testEvent','Send test event'):''}</div></details>`:''}
  ${data.notify?'<p>Alert target · '+esc(data.notify)+'</p>':''}
  ${data.push&&me.sharing?'<div class="space">'+btn('locate','Request my phone location','subtle','Map')+'</div>':''}
  <div class="actions space">${!me.linked?'Ask an administrator to link your phone below.':me.sharing?btn('hour','Pause 1 hour')+btn('pause','Pause indefinitely'):btn('share','Start sharing','primary')}</div>
@@ -240,6 +243,12 @@ function settings(){
  ${s.users.map(u=>{const p=s.people[u.id]||{};return `<details open><summary>${esc(u.name)} · ${u.admin?'Admin':p.allow?'Allowed':'Blocked'} · ${u.id.slice(-6)}</summary>
  ${u.admin?'':`<label class="check space"><input type="checkbox" name="${u.id}-allow" ${p.allow?'checked':''}>Allow access to Kinway</label>`}
  <div class="form space">${picker(p,u.id,'tracker','GPS device tracker',s.trackers)+picker(p,u.id,'battery','Battery percentage · optional',s.sensors)+picker(p,u.id,'screen','Interactive screen · optional',s.screens)+picker(p,u.id,'notify','Notify this person’s phone · optional',s.mobile)}</div>
+ <div class="form space">
+ <label>High speed · km/h<input type="number" step="any" min="20" max="250" placeholder="Family default" name="${u.id}-limit" value="${esc(p.limit)}"></label>
+ <label>Hard braking · m/s²<input type="number" step="any" min="1" max="10" placeholder="2.7" name="${u.id}-brake" value="${esc(p.brake)}"></label>
+ <label>Rapid acceleration · m/s²<input type="number" step="any" min="1" max="10" placeholder="2.7" name="${u.id}-accel" value="${esc(p.accel)}"></label>
+ <label>Automation alias · optional<input name="${u.id}-alias" maxlength="32" placeholder="driver_one" pattern="[a-z][a-z0-9_]{0,31}" value="${esc(p.alias)}"></label></div>
+ <p class="tiny">Leave thresholds blank for defaults. Changes apply to new trips. Aliases must be unique and start with a lowercase letter. Members enable events themselves.</p>
  ${u.id!==me.id?btn('erase:'+u.id,'Erase saved records','plain'):''}</details>`}).join('')}
  </div><div class="panel"><h2>Places & reports</h2><p>Choose zones for arrival and departure alerts. All members can see the selected zones.</p>
  <div class="stack space">${s.zones.map(z=>`<label class="check"><input type="checkbox" name="zone" value="${esc(z.id)}" ${c.zones.includes(z.id)?'checked':''}>${esc(z.name)} · ${Math.round(z.radius)} m</label>`).join('')||'Create zones in Home Assistant first.'}</div>
@@ -250,6 +259,17 @@ function settings(){
  <button class="primary space">Save family settings</button></div></form>`:''}</div>
  <div class="stack">
  ${s?`<div class="panel"><h2>Dashboard visibility</h2><p>Leave Show in sidebar off. Save access above, then paste this into a Manual dashboard card. Replace the card after changing access. The server checks every request independently.</p>${data.appPath?'<pre>'+esc(card)+'</pre>'+btn('copy','Copy card','subtle'):'<p>Waiting for the app ID from Supervisor. Reopen Settings in a minute.</p>'}</div>`:''}
+ <div class="panel"><h2>Home Assistant automations</h2>
+ <p>${s?'Assign an alias to a linked member and save. Each member can opt in under My location.':'Ask an administrator for an alias. Then enable events under My location.'} Location sharing must also be on.</p>
+ <p>Use event type <b>kinway_event</b> with the member alias and a kind. Available kinds include arrived, departed, trip_ended, battery_low, speed, braking and acceleration.</p>
+ <details><summary>Example arrival trigger</summary><pre>triggers:
+  - trigger: event
+    event_type: kinway_event
+    event_data:
+      member: "${esc(data.eventAlias||'driver_one')}"
+      kind: arrived
+      zone: zone.home</pre><p>Use a selected zone ID. See the app documentation for notification and lighting examples. A battery event fires below 10%.</p></details>
+ <p class="tiny">Home Assistant may store or forward events outside Kinway’s access controls. Pausing sharing stops future events. Restoring a backup resets opt-in.</p></div>
  <div class="panel"><h2>Phone setup</h2><p>Grant the Companion app precise background location and a secure connection to your server away from home. Sign in with a separate account per person.</p><p>Android users can enable high accuracy during a car Bluetooth connection. iPhones may send widely spaced updates.</p><p>Restart Kinway to discover newly added phones, sensors and zones.</p></div>
  <div class="panel"><h2>Local storage</h2><p>Map viewing and street matching use only files on your server. History stays in the app database.</p>
  ${data.atlas?.skipped?'<p>Some map files were incompatible. Downloaded vector maps take priority over legacy raster files.</p>':''}
@@ -259,11 +279,12 @@ function render(){
  if(!data)return;
  root.innerHTML=(demo?'<div class="strip">Interactive sample · Fictional trips and locations · Changes reset on reload</div>':'')+
  `<header><div><div class="brand">${logo}Kinway</div><nav>${['Map','Drives','History','Family','Settings'].map(n=>btn('nav:'+n,n,tab===n?'active':'',n)).join('')}</nav><div class="who">${avatar(self())}<span class="flex">${esc(self().name)}</span></div></div></header><main>
+ ${data.eventError&&data.events?'<div class="notice">An automation event failed recently. Check your Home Assistant connection.</div>':''}
  ${data.pushError?'<div class="notice">A notification request failed recently. Check your phone settings.</div>':''}
  ${watch!==null?'<div class="notice">Foreground GPS is on. Stop it in Settings.</div>':''}
  ${({Map:overview,Drives:trip?detail:drives,Family:family,History:history,Settings:settings})[tab]()}</main>`;
  if(!demo)KinwayBackup.init();
- initMaps();drawMap();
+ initMaps();Reports.init();drawMap();
 }
 const localDay=()=>{let d=new Date();return new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)};
 async function view(){
@@ -315,11 +336,13 @@ root.onclick=async e=>{
    case 'help':if(confirmHelp())await change({type:'help'},'Help request posted. Delivery is unconfirmed.');break;
    case 'timer':await change({type:'timer',minutes:v==='start'?+document.querySelector('#mins').value:0});break;
    case 'erase':if(confirm('Permanently erase Kinway records for '+(data.setup?.users.find(m=>m.id===v)?.name||self().name)+' and stop sharing?'))await change({type:'erase',uid:v},'Records erased');break;
+   case 'testEvent':if(demo)toast('Sample only. No event sent.');else {await api({type:'testEvent'});toast('Home Assistant accepted the test event.')}break;
+   case 'events':if(data.events||confirm('Send your activity to Home Assistant outside Kinway’s access controls while sharing?'))await change({type:'events',on:!data.events},'Automation preferences updated');break;
    case 'push':await change({type:'push',on:!data.push});break;
    case 'locate':await change({type:'locate'},'Location requested. The phone may take time to respond.');break;
    case 'gps':gps();break;
-   case 'copy':await navigator.clipboard.writeText(document.querySelector('pre').textContent);toast('Card copied');break;
-   case 'export':csv([['Member','Start UTC','End UTC','From','To','Role','Distance '+unit(),'Peak '+speedUnit(),'Mean '+speedUnit(),'Sparse segments','Valid speed pairs',...Object.values(kinds)],...listTrips().map(d=>[member(d.uid).name,new Date(d.start*1000).toISOString(),new Date(d.end*1000).toISOString(),d.from,d.to,d.role,dist(d.metres),speed(d.peak),speed(d.metres/(d.end-d.start)),d.sparse,d.paired,...Object.keys(kinds).map(k=>k==='screen'&&!d.screenObserved||['braking','acceleration'].includes(k)&&!d.paired?'N/A':d.events.filter(e=>e.kind===k).length)])],'kinway-trips');break;
+   case 'copy':await navigator.clipboard.writeText(root.querySelector('[data-act="copy"]').parentElement.querySelector('pre').textContent);toast('Card copied');break;
+   case 'export':csv([['Member','Start UTC','End UTC','From','To','Role','Distance '+unit(),'Peak '+speedUnit(),'Mean '+speedUnit(),'Sparse segments','Valid speed pairs','GPS rating','Driving score','High speed '+speedUnit(),'Braking m/s²','Acceleration m/s²',...Object.values(kinds)],...listTrips().map(d=>[member(d.uid).name,new Date(d.start*1000).toISOString(),new Date(d.end*1000).toISOString(),d.from,d.to,d.role,dist(d.metres),speed(d.peak),speed(d.metres/(d.end-d.start)),d.sparse,d.paired,KinwayMetrics.assess(d).quality,KinwayMetrics.assess(d).score??'N/A',speed(d.limit),d.brake??2.7,d.accel??2.7,...Object.keys(kinds).map(k=>k==='screen'&&!d.screenObserved||['braking','acceleration'].includes(k)&&!d.paired?'N/A':d.events.filter(e=>e.kind===k).length)])],'kinway-trips');break;
    case 'points':csv([['Time UTC','Latitude','Longitude','Accuracy m','Speed m/s','Place'],...route.map(p=>[new Date(p.t*1000).toISOString(),p.lat,p.lon,p.acc,p.s,p.place])],'kinway-'+day);break;
  }
  }catch(err){toast(err.message)}
@@ -340,7 +363,7 @@ root.onsubmit=async e=>{
  if(settings.days<data.settings.days&&!confirm('This will immediately delete older records. Continue?'))return;
  for(const u of data.setup.users){
  const get=k=>f.get(u.id+'-'+k);
- settings.people[u.id]={allow:!!get('allow'),tracker:get('tracker'),screen:get('screen'),battery:get('battery'),notify:get('notify'),push:data.setup.people[u.id]?.push};
+ settings.people[u.id]={alias:get('alias').trim(),limit:+get('limit')||null,accel:+get('accel')||null,brake:+get('brake')||null,allow:!!get('allow'),tracker:get('tracker'),screen:get('screen'),battery:get('battery'),notify:get('notify'),push:data.setup.people[u.id]?.push};
  }
  await change({type:'configure',settings},'Family settings saved');
  }catch(err){toast(err.message)}
@@ -362,6 +385,8 @@ function drawMap(){
  let frame=0;
  const refresh=()=>{if(canvas.isConnected&&!frame)frame=requestAnimationFrame(()=>{frame=0;paint()})};
  const alive=()=>canvas.isConnected;
+ const focusPoint=p=>{[cx,cy]=project(p);z=17;viewport={key,cx,cy,z};paint();canvas.scrollIntoView({block:'center'})};
+ const replay=trip?Reports.attach(canvas,refresh,focusPoint):null;
  const roads=root.querySelector('#roads'),nearby=root.querySelector('#nearby');
  if(data.atlas?.vector&&(roads||nearby)){
    const samples=roads?route:focus?[focus]:[];
@@ -371,17 +396,24 @@ function drawMap(){
      const groups=[];
      for(const m of matches){
        const previous=groups.at(-1);
-       if(previous&&previous.name===m.name&&m.p.t-previous.end<=60){
-         previous.end=m.p.t;previous.n++;
-       }else groups.push({...m,n:1,end:m.p.t});
+       if(previous&&previous.name===m.name&&previous.limit===m.limit&&m.p.t-previous.end<=30&&previous.items.at(-1).i+1===m.i){
+         previous.end=m.p.t;previous.n++;previous.items.push(m);
+       }else groups.push({...m,n:1,end:m.p.t,items:[m]});
      }
      const reliable=groups.filter(g=>g.n>=2);
+     replay?.setRoads(reliable);
      roads.replaceChildren();
-     if(!reliable.length)roads.textContent='Too few clear matches. Use the GPS dots on the map.';
+     const info=document.createElement('p');info.className='tiny';
+     info.textContent='Mapped limits are estimates from your offline file. Only consecutive, clear matches are compared. Signs and conditions can change. Update older Canadian maps for speed tags.';
+     roads.append(info);
+     if(!reliable.length)roads.append(' Too few clear matches. Use the GPS dots on the map.');
      for(const g of reliable){
        const el=document.createElement('button');el.className='item row';el.type='button';
-       el.innerHTML='<span class="flex"><b>'+esc(g.name)+'</b><small>'+clock(g.p.t)+' · '+g.n+' matching fixes</small></span>'+icon('Map');
-       el.onclick=()=>{[cx,cy]=project(g.p);z=17;viewport={key,cx,cy,z};paint();canvas.scrollIntoView({block:'center'})};
+       const speeds=g.items.filter(m=>m.p.s!=null);
+       const over=g.limit?speeds.filter(m=>m.p.s*3.6>g.limit).length:0;
+       const text=g.limit?'Mapped '+speed(g.limit/3.6)+' '+speedUnit()+' · '+(speeds.length?over+' of '+speeds.length+' readings above':'No measured speeds'):'Limit unavailable';
+       el.innerHTML='<span class="flex"><b>'+esc(g.name)+'</b><small>'+clock(g.p.t)+' · '+g.n+' matching fixes</small><small>'+esc(text)+'</small></span>'+icon('Map');
+       el.onclick=()=>focusPoint(g.p);
        roads.append(el);
      }
    });
@@ -436,6 +468,7 @@ function drawMap(){
      ctx.lineWidth=width;ctx.strokeStyle=stroke;
      for(let i=1;i<points.length;i++){
       const gap=points[i].t-points[i-1].t;if(gap>300)continue;
+      if(trip&&width<7)ctx.strokeStyle=Reports.segment(points[i-1],points[i]);
       ctx.setLineDash(gap>30?[5,6]:[]);ctx.beginPath();ctx.moveTo(...pos(points[i-1]));ctx.lineTo(...pos(points[i]));ctx.stroke();
      }
      ctx.setLineDash([]);
@@ -444,11 +477,11 @@ function drawMap(){
      const [x,y]=pos(p);
      if(x>=0&&y>=0&&x<w&&y<h)circle(x,y,2.7,'#fff','#125541',1.6);
     }
-    if(trip)for(const e of trip.events){const p=points.find(v=>v.t>=e.t);if(p)circle(...pos(p),5,'#e0873f','white',2)}
     for(const i of new Set([0,points.length-1])){
      const [x,y]=pos(points[i]);circle(x,y,8,i?'#c35c3d':'#146653','white',3);
      label(x,y+(i?22:-22),(i?'End':'Start')+(points[i].place?' · '+points[i].place:''));
     }
+    replay?.draw(pos,circle,label);
    }
    if(!points.length)label(w/2,h/2,live?'Waiting for shared GPS':'No GPS for this date');
    if(coords.length){

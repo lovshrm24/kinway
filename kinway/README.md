@@ -1,5 +1,7 @@
 # Kinway
 
+**0.5.0** adds driving scores, replay, GPS reliability, individual thresholds and comparisons. [Set up optional Home Assistant automations](https://github.com/lovshrm24/kinway/blob/main/kinway/DOCS.md#home-assistant-automations).
+
 [Transfer settings and history from Samba](https://github.com/lovshrm24/kinway/blob/main/kinway/DOCS.md#move-from-samba-to-the-github-installation) with **Settings → Backup & restore** in Kinway 0.4.0 or newer.
 
 One private household can share phone locations, review driving reports, post check-ins and manage offline maps through Home Assistant. The app works with the Android and iOS Companion apps. Administrators choose who can open Kinway, and each participant controls their own sharing.

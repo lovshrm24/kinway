@@ -1,9 +1,16 @@
+import './public/metrics.js';
 import {DatabaseSync} from 'node:sqlite';
 import {distance,fix,hits,step,gap,parked} from './drive.mjs';
 
 export const now=()=>Math.floor(Date.now()/1000);
 export function check(ok,message='Invalid request',status=400){
   if(!ok) throw Object.assign(new Error(message),{status});
+}
+export function validProfile(p){
+  const range=(v,a,b)=>v==null||Number.isFinite(v)&&v>=a&&v<=b;
+  return range(p.limit,20,250)&&range(p.accel,1,10)&&range(p.brake,1,10)&&
+    (p.alias==null||p.alias===''||typeof p.alias==='string'&&/^[a-z][a-z0-9_]{0,31}$/.test(p.alias))&&
+    (p.events==null||typeof p.events==='boolean')&&(!p.events||!!p.alias);
 }
 const initial=()=>({days:30,limit:110,units:'km',zones:[],people:{},stale:60});
 const empty=()=>({since:0,until:0,inside:null,battery:null,screen:null,drive:null,
@@ -47,14 +54,22 @@ export class Family {
         this.send(p.notify,kind);
     }
   }
-  finish(uid,d){
+  automation(uid,kind,details={}){
+    const p=this.cfg.people[uid];
+    if(!this.sharing(uid)||!p?.events||!p.alias)return;
+    this.publish?.({kind,member:p.alias,...details});
+  }
+  finish(uid,d,publish=true){
     if(!d?.valid)return;
     this.db.prepare('INSERT OR REPLACE INTO trips VALUES (?,?,?)').run(uid,d.start,JSON.stringify(d));
+    const a=KinwayMetrics.assess(d);
+    if(publish)this.automation(uid,'trip_ended',{distance_km:+(d.metres/1000).toFixed(2),duration_s:d.end-d.start,
+      peak_kmh:Math.round(d.peak*3.6),score:a.score,gps:a.quality,...a.counts});
     this.emit(uid,'trip','Trip ended'+(d.to?' near '+d.to:''),now());
   }
   pause(uid,until=0){
     const l=this.live[uid];
-    if(l.drive?.valid) this.finish(uid,l.drive);
+    if(l.drive?.valid) this.finish(uid,l.drive,false);
     this.live[uid]={...empty(),until,due:this.access(uid)?l.due:0};
     this.persist(uid);
   }
@@ -72,7 +87,7 @@ export class Family {
       ['km','mi'].includes(units)&&Number.isInteger(stale)&&stale>=5&&stale<=1440,'Check report settings.');
     check(Array.isArray(zones)&&zones.every(z=>this.catalog.zones.some(a=>a.id===z)));
     check(people&&typeof people==='object');
-    const next={};const trackers=new Set();
+    const next={},aliases=new Set(),trackers=new Set();
     for(const u of this.users){
       const id=u.id,p=people[id]||{},old=this.cfg.people[id]||{};
       const m=next[id]={allow:u.admin?false:!!p.allow,push:!!old.push};
@@ -85,6 +100,17 @@ export class Family {
         check(!trackers.has(m.tracker),'Assign each phone to just one person.');
         trackers.add(m.tracker);
       }
+      for(const key of ['limit','accel','brake','alias'])if(p[key]!=null&&p[key]!=='')m[key]=p[key];
+      check(validProfile(m),'Check individual driving thresholds and event aliases.');
+      if(m.alias){
+        check(!aliases.has(m.alias),'Choose a different automation alias for each member.');
+        aliases.add(m.alias);
+        m.events=!!(old.events&&old.alias===m.alias&&old.tracker===m.tracker&&
+          old.battery===m.battery&&old.screen===m.screen&&(m.allow||u.admin));
+      }
+    }
+    for(const u of this.users){
+      const id=u.id,m=next[id],old=this.cfg.people[id]||{};
       if(!this.live[id])this.live[id]=empty();
       if(old.tracker!==m.tracker||old.screen!==m.screen||old.battery!==m.battery||
          !(m.allow||u.admin)) this.pause(id);
@@ -108,13 +134,21 @@ export class Family {
     p.place=zones.find(z=>z.id===inside[0])?.name||'';
     if(l.inside) for(const z of zones){
       const is=inside.includes(z.id);
-      if(is!==l.inside.includes(z.id))this.emit(uid,'place',(is?'Arrived at ':'Left ')+z.name,p.t);
+      if(is!==l.inside.includes(z.id)){
+          this.emit(uid,'place',(is?'Arrived at ':'Left ')+z.name,p.t);
+          if(now()-p.t<120)this.automation(uid,is?'arrived':'departed',{zone:z.id});
+        }
     }
     l.inside=inside;
     const before=l.drive?.valid?l.drive.events.length:0;
-    l.drive=step(l.drive,a,p,this.cfg.limit/3.6,d=>this.finish(uid,d));
+    const profile=this.cfg.people[uid];
+    l.drive=step(l.drive,a,p,(profile.limit??this.cfg.limit)/3.6,d=>this.finish(uid,d),profile);
+    if(l.drive?.valid&&now()-p.t<120){
+      for(const e of l.drive.events.slice(before))if(now()-e.t<120&&e.kind!=='screen')
+        this.automation(uid,e.kind,e.kind==='speed'?{speed_kmh:Math.round(e.value*3.6)}:{change_ms2:+e.value.toFixed(2)});
+    }
     if(l.drive?.valid&&l.drive.events.slice(before).some(e=>e.kind==='speed'))
-      this.emit(uid,'speed','Above the family speed threshold',p.t);
+      this.emit(uid,'speed','Above the configured speed threshold',p.t);
     if(l.drive&&l.screen!==null)l.drive.screenObserved=true;
     l.last=p;l.stale=false;
     this.db.prepare('INSERT OR REPLACE INTO points VALUES (?,?,?,?,?,?,?)').run(uid,p.t,p.lat,p.lon,p.acc,p.s,p.place);
@@ -145,6 +179,7 @@ export class Family {
   }
   battery(uid,v,t){
     const l=this.live[uid];if(!Number.isFinite(v)||v<0||v>100||t<l.since||t<(l.battery?.t||0))return;
+    if(v<10&&(l.battery?.v??100)>=10&&now()-t<120)this.automation(uid,'battery_low',{percent:v});
     l.battery={v,t};
     if(v<=15&&!l.low){this.emit(uid,'battery','Battery at '+v+'%',t); l.low=true}
     if(v>20)l.low=false;
@@ -193,7 +228,7 @@ export class Family {
   snapshot(uid){
     const {people,...settings}=this.cfg;
     const me=this.user(uid);
-    return {me,settings,zones:this.zones,phone:people[uid]?.tracker,notify:people[uid]?.notify,
+    return {me,settings,eventAlias:people[uid]?.alias,events:!!people[uid]?.events,zones:this.zones,phone:people[uid]?.tracker,notify:people[uid]?.notify,
       canPush:!!people[uid]?.notify,push:!!people[uid]?.push,
       members:this.members().map(u=>{
         const l=this.live[u.id]||empty(),m=people[u.id];
@@ -218,6 +253,9 @@ export class Family {
           if(!l.since){l.since=t;l.until=0;this.persist(uid)}
         }else this.pause(uid,b.hour?t+3600:0);
         break;
+      case 'events':
+        check(m?.tracker&&m.alias&&typeof b.on==='boolean','Ask an administrator to assign an automation alias and tracker.');
+        m.events=b.on;this.put('family',this.cfg);break;
       case 'push':
         check(m?.notify,'Link a notification target first.');
         m.push=!!b.on;this.put('family',this.cfg);break;
@@ -248,6 +286,16 @@ export class Family {
       case 'erase':
         check(b.uid===uid||admin,'Access denied',403);check(!!this.user(b.uid));
         this.erase(b.uid);break;
+      case 'compare':{
+        check(Array.isArray(b.rows)&&b.rows.length>=1&&b.rows.length<=7);
+        const people=b.uid?[b.uid]:this.members().map(u=>u.id);
+        let end=Infinity;
+        return b.rows.map(({from,to})=>{
+          check(to<=end&&to>from&&to-from<=32*86400);
+          end=from;
+          return KinwayMetrics.summarize(people.flatMap(id=>this.report(id,from,to)));
+        });
+      }
       case 'report':return this.members().map(u=>({uid:u.id,trips:this.report(u.id,b.from,b.to)}));
       case 'route':return this.route(b.uid,b.from,b.to);
       default:check(false);

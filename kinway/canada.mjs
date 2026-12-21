@@ -87,20 +87,20 @@ export function compileCanada(input,temp,output,progress=()=>{}){
  try{
   for(const db of [nodes,map])db.exec('PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; PRAGMA cache_size=-32768; PRAGMA locking_mode=EXCLUSIVE; PRAGMA temp_store=FILE;');
   nodes.exec('CREATE TABLE nodes(id INTEGER PRIMARY KEY,lon INTEGER,lat INTEGER);BEGIN');
-  map.exec(`CREATE TABLE features(id INTEGER PRIMARY KEY,layer TEXT,kind TEXT,name TEXT,xy BLOB);
+  map.exec(`CREATE TABLE features(id INTEGER PRIMARY KEY,layer TEXT,kind TEXT,name TEXT,xy BLOB,maxspeed TEXT);
    CREATE VIRTUAL TABLE area USING rtree_i32(id,x1,x2,y1,y2,z1,z2);
    CREATE TABLE info(lon REAL,lat REAL,roads INTEGER);BEGIN`);
   const save=nodes.prepare('INSERT INTO nodes VALUES(?,?,?)'),get=nodes.prepare('SELECT lon,lat FROM nodes WHERE id=?');
-  const feature=map.prepare('INSERT INTO features VALUES(?,?,?,?,?)'),area=map.prepare('INSERT INTO area VALUES(?,?,?,?,?,?,14)');
+  const feature=map.prepare('INSERT INTO features VALUES(?,?,?,?,?,?)'),area=map.prepare('INSERT INTO area VALUES(?,?,?,?,?,?,14)');
   let count=0,roads=0,center,priority=-1;
-  function add(layer,kind,name,z,coords){
+  function add(layer,kind,name,z,coords,maxspeed=null){
     if(!coords.length)return;
     let x1=SIZE,x2=0,y1=SIZE,y2=0;
     for(let i=0;i<coords.length;i+=2){
       const x=coords[i],y=coords[i+1];x1=Math.min(x1,x);x2=Math.max(x2,x);y1=Math.min(y1,y);y2=Math.max(y2,y);
     }
     if(layer==='streets')roads++;
-    feature.run(++count,layer,kind,(name||'').slice(0,150),new Int32Array(coords));
+    feature.run(++count,layer,kind,(name||'').slice(0,150),new Int32Array(coords),maxspeed);
     area.run(count,x1,x2,y1,y2,z);
   }
   function node(id,lon,lat,unit,p){
@@ -143,7 +143,9 @@ export function compileCanada(input,temp,output,progress=()=>{}){
        }
        if(coords.length<4)return;
        if(['land','water_polygons'].includes(layer)&&(coords[0]!==coords.at(-2)||coords[1]!==coords.at(-1)))return;
-       add(layer,kind,p.name||p.ref,z,coords);
+       const variable=Object.keys(p).some(k=>/^maxspeed:(forward|backward|conditional|lanes|variable)(:|$)/.test(k));
+       const maxspeed=layer==='streets'&&!variable&&p.maxspeed?.length<=20?p.maxspeed:null;
+       add(layer,kind,p.name||p.ref,z,coords,maxspeed);
      }
    });
    progress(position,size,roads);
@@ -167,13 +169,14 @@ function message(id,b){
 function layerBytes(name,list){
  const dict=new Map(),parts=[Buffer.from([120,2]),message(1,Buffer.from(name))];
  function value(s){if(!dict.has(s))dict.set(s,dict.size);return dict.get(s)}
- for(const {kind,label,geo,type} of list){
+ for(const {kind,label,geo,type,maxspeed} of list){
    if(name==='street_labels'&&!label)continue;
    const tags=[0];uint(value(kind),tags);
    if(label){tags.push(1);uint(value(label),tags)}
+   if(maxspeed){tags.push(2);uint(value(maxspeed),tags)}
    parts.push(message(2,Buffer.concat([message(2,Buffer.from(tags)),Buffer.from([24,type]),geo])));
  }
- parts.push(message(3,Buffer.from('kind')),message(3,Buffer.from('name')));
+ parts.push(message(3,Buffer.from('kind')),message(3,Buffer.from('name')),message(3,Buffer.from('maxspeed')));
  for(const s of dict.keys())parts.push(message(4,message(1,Buffer.from(s))));
  parts.push(Buffer.from([40,128,32]));
  return message(3,Buffer.concat(parts));
@@ -200,7 +203,7 @@ function tile(q,z,x,y){
   }
   if(type===3)a.push(15);
   if(!layers.has(row.layer))layers.set(row.layer,[]);
-  layers.get(row.layer).push({kind:row.kind,label:row.name,type,geo:message(4,Buffer.from(a))});
+  layers.get(row.layer).push({kind:row.kind,label:row.name,maxspeed:row.maxspeed,type,geo:message(4,Buffer.from(a))});
  }
  if(!layers.size)return;
  const parts=[];
@@ -216,7 +219,8 @@ export function regional(path){
   db.exec('PRAGMA trusted_schema=OFF;PRAGMA query_only=ON;PRAGMA cache_size=-4096');
   const {lat,lon,roads}=db.prepare('SELECT * FROM info').get();
   if(!roads||!Number.isFinite(lat)||!Number.isFinite(lon))throw Error('Invalid coverage');
-  const q=db.prepare(`SELECT layer,kind,name,xy FROM area a CROSS JOIN features f ON a.id=f.id
+  const speed=db.prepare('PRAGMA table_info(features)').all().some(c=>c.name==='maxspeed');
+  const q=db.prepare(`SELECT layer,kind,name,xy${speed?',maxspeed':''} FROM area a CROSS JOIN features f ON a.id=f.id
     WHERE x2>=? AND x1<=? AND y2>=? AND y1<=? AND z1<=? AND z2>=? LIMIT 10000`);
   return {vector:true,min:4,max:14,center:{lat,lon},roads,type:'application/octet-stream',
     attribution:'© OpenStreetMap contributors · ODbL',close:()=>db.close(),image:(z,x,y)=>tile(q,z,x,y)};

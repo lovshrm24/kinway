@@ -55,7 +55,7 @@ const KinwayBackup=(()=>{
        ${v.missing?'<p class="notice">'+v.missing+' accounts missing from Home Assistant. Their history will remain unavailable.</p>':''}</div>
        <div><b>Offline maps to check</b><p>${esc(v.maps.join(', ')||'No downloaded regions listed')}</p>
        ${v.maps.length?'<small>Save this list. Download missing regions in Settings after restoring.</small>':''}</div>
-       <div class="notice">This replaces all Kinway records in this installation. It can restore old access and deleted history. Sharing pauses for everyone and check-in timers reset. Review permissions with your family before proceeding.</div>
+       <div class="notice">This replaces all Kinway records in this installation. It can restore old access and deleted history. Sharing pauses for everyone, automation events turn off and check-in timers reset. Review permissions with your family before proceeding.</div>
        ${v.recovery?`<div><b>Current installation</b><p>${summary(v.recovery.counts)}</p>
        <p>Save a recovery copy with the same password before replacing these records. New activity here will invalidate this preview.</p>
        <div class="actions space">${btn('recovery','Download recovery copy','','download')}</div></div>`:''}

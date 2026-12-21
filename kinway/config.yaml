@@ -1,5 +1,5 @@
 name: Kinway
-version: "0.4.0"
+version: "0.5.0"
 homeassistant: "2026.12.0"
 slug: kinway
 url: "https://github.com/lovshrm24/kinway"

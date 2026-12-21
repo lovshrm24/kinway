@@ -12,11 +12,19 @@ export async function appPath(token,request=fetch){
   }catch{}
   return null;
 }
-export function connect(family,token,Socket=WebSocket,lookup=appPath){
+export async function publishEvent(token,payload,request=fetch){
+  const r=await request('http://supervisor/core/api/events/kinway_event',{
+    method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+    body:JSON.stringify(payload),redirect:'error',signal:AbortSignal.timeout(5000)
+  });
+  if(!r.ok)throw Error('Home Assistant rejected the event');
+  await r.body?.cancel();
+}
+export function connect(family,token,Socket=WebSocket,lookup=appPath,post=publishEvent){
   let ws, seq, pending, eventId, connected=false, verified=0, lastPong=0, nextRefresh=0, retry, stopped=false;
   let path=null;
   async function discover(){path=await lookup(token)}
-  let pushError=0;
+  let pushError=0,eventError=0;
   const ready=()=>connected&&verified>now()-95&&lastPong>now()-60;
   function request(type,args,done){
     if(ws.readyState!==1)return;
@@ -81,6 +89,17 @@ export function connect(family,token,Socket=WebSocket,lookup=appPath){
       if(!stopped)retry=setTimeout(start,5000);
     };
   }
+  async function testEvent(uid){
+    const p=family.cfg.people[uid];
+    if(!ready()||stopped||!p?.events||!p.alias||!family.sharing(uid))return false;
+    try{await post(token,{kind:'test',member:p.alias});return true}
+    catch{eventError=now();return false}
+  }
+  family.publish=payload=>{
+    // Skip initial state sync and reconnect snapshots. Never replay events.
+    if(!ready()||stopped)return;
+    post(token,payload).catch(()=>{eventError=now()});
+  };
   family.send=(target,kind)=>{
     if(!ready()||!family.catalog.mobile.includes(target)){pushError=now();return}
     const message=kind==='locate'?'request_location_update':
@@ -98,5 +117,5 @@ export function connect(family,token,Socket=WebSocket,lookup=appPath){
     }
   },15000);
   start();
-  return {ready,appPath:()=>path,warning:()=>pushError>now()-3600,stop(){stopped=true;clearTimeout(retry);clearInterval(timer);ws.close()}};
+  return {ready,testEvent,eventWarning:()=>eventError>now()-3600,appPath:()=>path,warning:()=>pushError>now()-3600,stop(){stopped=true;clearTimeout(retry);clearInterval(timer);ws.close()}};
 }

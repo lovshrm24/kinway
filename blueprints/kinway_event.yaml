@@ -1,0 +1,63 @@
+blueprint:
+  name: Kinway family activity
+  description: >
+    Run an action for one consenting member. In Kinway 0.5.0 or later, set an
+    automation alias, then have that member enable Home Assistant events and
+    location sharing. Events can be delayed or missed. Use for convenience only.
+  domain: automation
+  source_url: https://github.com/lovshrm24/kinway/blob/main/blueprints/kinway_event.yaml
+  input:
+    member_alias:
+      name: Kinway automation alias
+      description: Enter the exact alias from Kinway Settings, for example driver_one.
+      selector:
+        text: {}
+    event_kind:
+      name: Activity
+      default: trip_ended
+      selector:
+        select:
+          options:
+            - label: Arrived at a place
+              value: arrived
+            - label: Left a place
+              value: departed
+            - label: Journey ended
+              value: trip_ended
+            - label: Battery below 10 percent
+              value: battery_low
+            - label: High speed threshold reached
+              value: speed
+            - label: Hard braking
+              value: braking
+            - label: Rapid acceleration
+              value: acceleration
+    place:
+      name: Optional zone for arrival or departure
+      description: Leave empty for any selected Kinway zone. Ignored for other activities.
+      default: ""
+      selector:
+        entity:
+          filter:
+            - domain: zone
+    response:
+      name: Actions to run
+      selector:
+        action: {}
+variables:
+  selected_place: !input place
+triggers:
+  - trigger: event
+    event_type: kinway_event
+    event_data:
+      member: !input member_alias
+      kind: !input event_kind
+conditions:
+  - condition: template
+    value_template: >-
+      {{ trigger.event.data.kind not in ['arrived', 'departed']
+         or not selected_place
+         or trigger.event.data.get('zone') == selected_place }}
+actions: !input response
+mode: queued
+max: 10

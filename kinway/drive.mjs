@@ -17,7 +17,7 @@ export function hits(p,zones,previous=[]) {
     .sort((a,b)=>a.radius-b.radius).map(z=>z.id);
 }
 // Keep only the current candidate in memory. Completed trips are immutable except for role.
-export function step(d,a,p,limit,finish) {
+export function step(d,a,p,limit,finish,profile={}) {
   if (!a) return null;
   const dt=p.t-a.t, m=distance(a,p);
   if (dt>gap || (d?.stopping && p.t-d.end>=parked)) {
@@ -39,7 +39,8 @@ export function step(d,a,p,limit,finish) {
   }
   if(!d && !fast) return null;
   if(!d) d={start:a.t,end:a.t,from:a.place,to:'',metres:0,peak:0,segments:0,
-    fast:0,events:[],paired:0,sparse:0,valid:false,role:'unknown',high:false,limit};
+    fast:0,events:[],paired:0,sparse:0,valid:false,role:'unknown',high:false,limit,
+    accel:profile.accel??2.7,brake:profile.brake??2.7,pairedSeconds:0};
   d.stopping=false;
   d.end=p.t; d.to=p.place; d.metres+=m; d.segments++;
   d.peak=Math.max(v,d.peak);
@@ -53,9 +54,10 @@ export function step(d,a,p,limit,finish) {
   d.high=v>=d.limit;
   if(dt>=1 && dt<=6 && p.s!=null && a.s!=null && Math.max(p.acc,a.acc)<=20) {
     d.paired++;
+    if(d.pairedSeconds!=null)d.pairedSeconds+=dt;
     const g=(p.s-a.s)/dt;
-    if(g>=2.7) mark('acceleration',g);
-    if(g<=-2.7) mark('braking',g);
+    if(g>=(d.accel??2.7)) mark('acceleration',g);
+    if(g<=-(d.brake??2.7)) mark('braking',g);
   }
   return d;
 }

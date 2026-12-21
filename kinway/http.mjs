@@ -71,6 +71,7 @@ export function identify(peer,headers,family){
 export function web(family,ha,fixedMap,manager,transferFolder){
   const backups=transfers(family,manager,transferFolder);
   const files=new Map([['/','index.html','text/html'],['/app.js','app.js','text/javascript'],
+    ['/metrics.js','metrics.js','text/javascript'],['/reports.js','reports.js','text/javascript'],
     ['/backup.js','backup.js','text/javascript'],['/streets.js','streets.js','text/javascript'],['/style.css','style.css','text/css']].map(([path,f,mime])=>[path,[readFileSync(new URL('public/'+f,import.meta.url)),mime]]));
   const recent=new Map();
   return createServer({requestTimeout:15000,headersTimeout:10000},async(req,res)=>{
@@ -87,7 +88,7 @@ export function web(family,ha,fixedMap,manager,transferFolder){
       const map=manager?manager.current:fixedMap;
       const pack=v=>JSON.stringify(v?.me?{...v,appPath:ha.appPath?.()||null,mapVersion:manager?.version,tiles:map?.attribution||'',atlas:map?{
         vector:map.vector,min:map.min,max:map.max,center:map.center,count:map.count||1,skipped:map.skipped||0
-      }:null,pushError:ha.warning()}:v);
+      }:null,eventError:ha.eventWarning?.(),pushError:ha.warning()}:v);
       if(req.method==='GET'){
         if(files.has(path))return reply(...files.get(path));
         if(path==='/state')return reply(pack(family.snapshot(uid)));
@@ -113,10 +114,14 @@ export function web(family,ha,fixedMap,manager,transferFolder){
       }
       check(b&&typeof b.type==='string'&&ha.ready()&&auth()===uid);
       if(b.type==='maps'&&manager)return reply(JSON.stringify(await manager.action(family.user(uid)?.admin,b)));
-      if(['message','check','help','timer','locate'].includes(b.type)){
+      if(['message','check','help','timer','locate','testEvent'].includes(b.type)){
         const key=uid+b.type;
         check(Date.now()-(recent.get(key)||0)>(b.type==='locate'?60000:3000),'Please wait before trying again.',429);
         recent.set(key,Date.now());
+      }
+      if(b.type==='testEvent'){
+        check(await ha.testEvent(uid),'Test failed. Check sharing, event consent and the Home Assistant connection.',409);
+        return reply('{"ok":true}');
       }
       reply(pack(family.action(uid,b)));
     }catch(err){

@@ -6,6 +6,12 @@ Locations and trip history live in the app’s private storage. Regional map dow
 
 **Safety** — GPS samples can be sparse. Speed, street names and drive events are estimates. Kinway cannot detect crashes, contact emergency services or guarantee alert delivery.
 
+## Driving reports and automations in 0.5.0
+
+Review scored trips, GPS coverage, daily, weekly and monthly comparisons, speed-colored playback and event markers. Set thresholds by member. Update existing Canadian maps to pick up available road speed tags. [Read the driving guide](kinway/DOCS.md#scores-and-comparisons).
+
+[Set up optional events](kinway/DOCS.md#home-assistant-automations) · [Import the automation blueprint](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Flovshrm24%2Fkinway%2Fblob%2Fmain%2Fblueprints%2Fkinway_event.yaml) · [Example dashboard sensors](examples/last_trip.yaml)
+
 ## Install from the Home Assistant app store
 
 [Add Kinway to Home Assistant](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Flovshrm24%2Fkinway)

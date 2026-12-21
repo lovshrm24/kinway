@@ -7,7 +7,7 @@ import {createCipheriv,createDecipheriv,randomBytes,scrypt} from 'node:crypto';
 import {promisify} from 'node:util';
 import {pipeline} from 'node:stream/promises';
 import {createGzip,createGunzip} from 'node:zlib';
-import {Family,check,now} from './family.mjs';
+import {Family,check,now,validProfile} from './family.mjs';
 import {regions} from './regions.mjs';
 
 // Only logical records cross the trust boundary. No uploaded SQL, paths or SQLite files.
@@ -23,6 +23,8 @@ function checkTrip(d,t){
   valid(d&&isTime(d.start)&&d.start===t&&isTime(d.end)&&d.end>=t&&
     ['unknown','driver','passenger'].includes(d.role)&&string(d.from)&&string(d.to)&&
     [d.metres,d.peak,d.paired,d.limit,d.segments,d.sparse].every(Number.isFinite)&&
+    validProfile({brake:d.brake,accel:d.accel})&&
+    (d.pairedSeconds==null||Number.isFinite(d.pairedSeconds)&&d.pairedSeconds>=0)&&
     Array.isArray(d.events)&&d.events.every(e=>isTime(e.t)&&Number.isFinite(e.value)&&
       ['speed','braking','acceleration','screen'].includes(e.kind)));
 }
@@ -38,7 +40,7 @@ function validate(table,row){
         ['km','mi'].includes(v.units)&&Array.isArray(v.zones)&&v.zones.every(string)&&
         v.people&&typeof v.people==='object'&&!Array.isArray(v.people));
       for(const [uid,p] of Object.entries(v.people)){
-        valid(isId(uid)&&typeof p.allow==='boolean'&&typeof p.push==='boolean'&&
+        valid(isId(uid)&&validProfile(p)&&typeof p.allow==='boolean'&&typeof p.push==='boolean'&&
           [p.tracker,p.battery,p.screen,p.notify].every(string)&&
           (!p.notify||/^mobile_app_[a-z0-9_]+$/.test(p.notify)));
       }
@@ -157,6 +159,7 @@ async function stage(folder,family){
     let finished=0;
     for(const id of people){
       const l=target.live[id];
+      if(target.cfg.people[id].events)target.cfg.people[id].events=false;
       if(l.drive?.valid){
         db.prepare('INSERT OR IGNORE INTO trips VALUES (?,?,?)').run(id,l.drive.start,JSON.stringify(l.drive));
         finished++;
@@ -164,6 +167,7 @@ async function stage(folder,family){
       l.drive=null;l.since=0;l.until=0;l.due=0;l.inside=null;l.last=null;l.stale=false;
       target.persist(id);
     }
+    if(target.read('family'))target.put('family',target.cfg);
     return {time:meta.time,counts:totals,days:target.cfg.days,maps,missing,members,finished};
   }finally{db.close()}
 }

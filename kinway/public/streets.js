@@ -29,6 +29,13 @@ globalThis.KinwayStreets=(()=>{
  }
  const wanted=new Set(['water_polygons','water_lines','ocean','land','sites','buildings','streets','street_labels','place_labels','street_polygons','public_transport']);
  const roadType=kind=>/^(motorway|trunk)/.test(kind)?5:/^primary/.test(kind)?4:/^secondary/.test(kind)?3:/^tertiary/.test(kind)?2:/^(residential|unclassified|living_street|road|service|pedestrian|busway)/.test(kind)?1:0;
+ function limit(tags){
+   if(Object.keys(tags).some(k=>/^maxspeed:(forward|backward|conditional|lanes|variable)(:|$)/.test(k)))return null;
+   const m=String(tags.maxspeed??'').trim().match(/^(\d+(?:\.\d+)?)\s*(km\/h|kph|kmh|mph)?$/i);
+   if(!m)return null;
+   const kmh=Number(m[1])*(m[2]?.toLowerCase()==='mph'?1.609344:1);
+   return kmh>0&&kmh<=250?kmh:null;
+ }
  function decode(bytes){
    const out=[];let vertices=0;
    new Reader(bytes).fields((id,layer)=>{
@@ -45,7 +52,7 @@ globalThis.KinwayStreets=(()=>{
      if(!wanted.has(key)||!Number.isInteger(extent)||extent<=0)return;
      const val=values.map(raw=>{
        let value='';
-       new Reader(raw).fields((k,v)=>{if(k===1)value=text.decode(v).slice(0,120);else if(k===7)value=!!v});
+       new Reader(raw).fields((k,v)=>{if(k===1)value=text.decode(v).slice(0,120);else if(k===4||k===5)value=v;else if(k===6)value=(v>>>1)^-(v&1);else if(k===7)value=!!v});
        return value;
      });
      for(const f of features){
@@ -71,7 +78,7 @@ globalThis.KinwayStreets=(()=>{
          }
        }
        const kind=p.kind||'',name=String(p.name||p.name_en||p.ref||'').replace(/\s+/g,' ');
-       if(paths.length)out.push({key,kind,name,typ,paths,rank:roadType(kind),bridge:p.bridge,tunnel:p.tunnel});
+       if(paths.length)out.push({key,kind,name,typ,paths,rank:roadType(kind),limit:limit(p),bridge:p.bridge,tunnel:p.tunnel});
      }
    });
    return out;
@@ -103,25 +110,36 @@ globalThis.KinwayStreets=(()=>{
  }
  const project=p=>[(p.lon+180)/360,(1-Math.asinh(Math.tan(Math.max(-85,Math.min(85,p.lat))*Math.PI/180))/Math.PI)/2];
  // Distance to the nearest segment, in local Mercator tile coordinates.
- function match(p,features,z){
+ function closest(p,features,z,geometry=false){
    if(!p||p.acc>25)return '';
    const n=2**z,[u,v]=project(p).map(k=>k*n),x=u-Math.floor(u),y=v-Math.floor(v);
    const metres=40075016.686*Math.cos(p.lat*Math.PI/180)/n;
-   let best=Infinity,other=Infinity,road='';
+   let best=Infinity,other=Infinity,road,identity;
    for(const f of features){
-     if(f.key!=='street_labels'||!f.rank||!f.name||f.kind==='pedestrian')continue;
+     if(f.key!==(geometry?'streets':'street_labels')||!f.rank||!geometry&&!f.name||f.kind==='pedestrian')continue;
+     const key=(f.name||'')+'|'+f.limit;
      for(const line of f.paths)for(let i=2;i<line.length;i+=2){
        const a=line[i-2],b=line[i-1],dx=line[i]-a,dy=line[i+1]-b;
        const fraction=Math.max(0,Math.min(1,((x-a)*dx+(y-b)*dy)/(dx*dx+dy*dy||1)));
        const d=Math.hypot(x-a-fraction*dx,y-b-fraction*dy)*metres;
-       if(d<best){if(road!==f.name)other=best;best=d;road=f.name}
-       else if(road!==f.name&&d<other)other=d;
+       if(d<best){if(identity!==key)other=best;best=d;road=f;identity=key}
+       else if(identity!==key&&d<other)other=d;
      }
    }
    return best<=Math.max(9,Math.min(20,p.acc+5))&&other-best>=4?road:'';
  }
+ function match(p,features,z){return closest(p,features,z)?.name||''}
+ function roadAt(p,features,z){
+   const label=closest(p,features,z),road=closest(p,features,z,true);
+   if(!road&&!label)return null;
+   const name=label?.name||road?.name||'Unnamed road';
+   const disagreement=road&&label&&(road.name&&road.name!==label.name||
+     road.limit&&label.limit&&road.limit!==label.limit);
+   const kmh=disagreement||!road&&features.some(f=>f.key==='streets')?null:road?.limit??label?.limit??null;
+   return {name,limit:kmh};
+ }
  async function lookup(points,z,alive){
-   const result=[],groups=new Map(),stride=Math.max(1,Math.ceil(points.length/1600));
+   const result=[],groups=new Map(),stride=1;
    for(let i=0;i<points.length;i+=stride){
      const p=points[i];if(p.acc>25)continue;
      const [x,y]=project(p).map(t=>Math.floor(t*2**z)),k=x+'/'+y;
@@ -132,7 +150,7 @@ globalThis.KinwayStreets=(()=>{
    async function worker(){
      while(tasks.length&&alive()){
        const {x,y,items}=tasks.shift(),features=await load(z,x,y,true).promise;
-       if(features)for(const {p,i} of items){const name=match(p,features,z);if(name)result.push({name,p,i})}
+       if(features)for(const {p,i} of items){const road=roadAt(p,features,z);if(road)result.push({...road,p,i})}
      }
    }
    await Promise.all([worker(),worker(),worker()]);
@@ -230,5 +248,5 @@ globalThis.KinwayStreets=(()=>{
    ctx.restore();
    return shown?'':waiting?'Loading local map…':'No local tiles here';
  }
- return {decode,project,match,lookup,paint,clear:()=>cache.clear()};
+ return {decode,project,match,limit,roadAt,lookup,paint,clear:()=>cache.clear()};
 })();

@@ -1,5 +1,7 @@
 # Kinway
 
+**0.7.0** adds [event descriptions and links](https://github.com/lovshrm24/kinway/blob/main/kinway/DOCS.md#open-an-alert-on-your-phone). Tap a completed drive to view its trip details in History.
+
 **0.6.0** adds [per-member phone notifications](https://github.com/lovshrm24/kinway/blob/main/kinway/DOCS.md#choose-notifications-by-member) in **Settings → My notifications**. Choose places and activities directly in Kinway.
 
 **0.5.0** adds driving scores, replay, GPS reliability, individual thresholds and comparisons. [Set up optional Home Assistant automations](https://github.com/lovshrm24/kinway/blob/main/kinway/DOCS.md#home-assistant-automations).

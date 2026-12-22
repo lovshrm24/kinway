@@ -6,6 +6,10 @@ Locations and trip history live in the app’s private storage. Regional map dow
 
 **Safety** — GPS samples can be sparse. Speed, street names and drive events are estimates. Kinway cannot detect crashes, contact emergency services or guarantee alert delivery.
 
+## Tap a notification in 0.7.0
+
+Phone alerts describe the event. Tap a drive completion for that trip’s history and replay, or a place notification for the recorded crossing. Member names and custom zone names are optional. [See all notification destinations](kinway/DOCS.md#open-an-alert-on-your-phone).
+
 ## Personal notifications in 0.6.0
 
 In **Settings → My notifications**, choose a different set of arrivals, departures, driving alerts, battery warnings and family updates for each person. Test your linked phone and choose the level of detail shown. [Set up personal notifications](kinway/DOCS.md#choose-notifications-by-member) without a blueprint or automation.

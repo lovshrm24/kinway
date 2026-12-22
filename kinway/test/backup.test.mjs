@@ -52,7 +52,10 @@ function records(f){
   return ['points','trips','feed'].map(t=>f.db.prepare('SELECT * FROM '+t+' ORDER BY rowid').all());
 }
 test('Encrypted local to repository migration keeps routes, events, roles, feed, configuration and region names across restart',async t=>{
-  const from=fixture(t,true),to=fixture(t),file=await save(from);
+  const from=fixture(t,true),to=fixture(t);
+  const old=to.f.alertLink(A,A,'test',now());
+  const src=from.f.alertLink(A,A,'test',now());
+  const file=await save(from);
   assert.ok(!file.includes('Synthetic private note'));
   assert.notDeepEqual(file,await save(from));
   const {id,preview}=await upload(to,file);
@@ -61,6 +64,8 @@ test('Encrypted local to repository migration keeps routes, events, roles, feed,
   assert.equal(to.f.access(B),false);
   await to.call({op:'restore',id,confirm:'RESTORE'});
   assert.equal(to.f.access(B),true);assert.equal(to.f.sharing(B),false);
+  for(const id of [old,src])assert.throws(()=>to.f.openAlert(A,id),e=>e.status===404);
+  assert.equal(from.f.openAlert(A,src).tab,'Settings');
   assert.equal(to.f.live[B].due,0);
   assert.deepEqual(to.f.cfg,from.f.cfg);
   assert.deepEqual(records(to.f),records(from.f));

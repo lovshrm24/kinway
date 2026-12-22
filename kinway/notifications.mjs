@@ -24,7 +24,7 @@ export function choices(family,uid){
       members[u.id]={topics:rule.topics,arrived:rule.arrived.filter(z=>zones.includes(z)),
         departed:rule.departed.filter(z=>zones.includes(z))};
     }else if(!saved&&p?.push){
-      members[u.id]=u.id===uid?{...blank(),topics:['timer']}:{topics:legacy,arrived:zones,departed:zones};
+      members[u.id]=u.id===uid?{...blank(),topics:['timer']}:{topics:[...legacy],arrived:[...zones],departed:[...zones]};
     }else members[u.id]=blank();
   }
   return {detail:saved?.detail||'private',members};
@@ -36,24 +36,31 @@ export function permitted(p,recipient,source,kind,zone){
   const rule=p.alerts.members[source];
   return !!rule&&(place?rule[kind].includes(zone):rule.topics.includes(kind));
 }
-const activity={arrived:'Arrival at a saved place',departed:'Departure from a saved place',
-  start:'Drive started',trip:'Drive finished',speed:'High speed threshold reached',
-  braking:'Hard braking recorded',acceleration:'Rapid acceleration recorded',
-  battery:'Battery at 15% or lower',battery_low:'Battery below 10%',stale:'Location update overdue',
-  help:'Help requested. Open Kinway now.',timer:'Check-in overdue',check:'Check-in or timer update',
-  message:'New family message'};
 const safe=s=>String(s).replace(/[<>\r\n]/g,' ').slice(0,64);
-export function notificationText(detail,kind,name,info,units){
-  if(detail==='activity')return activity[kind];
-  if(detail!=='full')return undefined; // Existing generic notifications, including help and timer alerts.
-  const prefix='Kinway · '+safe(name)+' · ';
-  if(kind==='arrived'||kind==='departed')return prefix+(kind==='arrived'?'Arrived at ':'Left ')+safe(info.place);
-  if(kind==='trip'&&info.drive){
+export function notificationText(detail,kind,name,info={},units='km'){
+  const full=detail==='full',who=full?safe(name):'Someone';
+  if(kind==='arrived'||kind==='departed'){
+    const home=info.zone==='zone.home';
+    const place=home?'home':full?safe(info.place):'a saved place';
+    return who+(kind==='departed'?' left ':home?' arrived ':' arrived at ')+place+'.';
+  }
+  if(kind==='trip'&&full&&info.drive){
     const d=info.drive,mi=units==='mi',scale=mi?1.609344:1;
     const score=info.score==null?'No score':'Score '+info.score+'/100';
-    return prefix+'Drive finished · '+(d.metres/1000/scale).toFixed(1)+(mi?' mi':' km')+
+    return who+' finished a drive · '+(d.metres/1000/scale).toFixed(1)+(mi?' mi':' km')+
       ' · '+Math.max(1,Math.round((d.end-d.start)/60))+' min · Peak '+Math.round(d.peak*3.6/scale)+
       (mi?' mph':' km/h')+' · '+score;
   }
-  return prefix+activity[kind];
+  const device=full?safe(name)+'’s phone':'A family member’s phone';
+  const action={
+    trip:'finished a drive.',start:'started a drive.',speed:'reached the high-speed threshold.',
+    braking:'had a hard braking event.',acceleration:'had a rapid acceleration event.',
+    help:'asked for help. Please contact them now.',timer:'missed a scheduled check-in.',
+    check:info.check==='set'?'started a check-in timer.':info.check==='cancel'?'cancelled a check-in timer.':'checked in as safe.',
+    message:'sent a family message.'
+  };
+  if(kind==='battery')return device+' has 15% battery or less.';
+  if(kind==='battery_low')return device+' is below 10% battery.';
+  if(kind==='stale')return device+' hasn’t reported a recent location.';
+  return who+' '+action[kind];
 }

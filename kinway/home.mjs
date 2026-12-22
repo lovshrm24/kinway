@@ -22,8 +22,14 @@ export async function publishEvent(token,payload,request=fetch){
 }
 export function connect(family,token,Socket=WebSocket,lookup=appPath,post=publishEvent){
   let ws, seq, pending, eventId, connected=false, verified=0, lastPong=0, nextRefresh=0, retry, stopped=false;
-  let path=null;
-  async function discover(){path=await lookup(token)}
+  let path=null,discovering;
+  function discover(){
+    return discovering??=lookup(token).then(p=>{path=p}).catch(()=>{}).finally(()=>{discovering=null});
+  }
+  function payload(message,id){
+    const url=path&&id?path+'/open/'+id:null;
+    return {title:'Kinway',message,...(url?{data:{url,clickAction:url}}:{})};
+  }
   let pushError=0,eventError=0;
   const ready=()=>connected&&verified>now()-95&&lastPong>now()-60;
   function request(type,args,done){
@@ -100,21 +106,24 @@ export function connect(family,token,Socket=WebSocket,lookup=appPath,post=publis
     if(!ready()||stopped)return;
     post(token,payload).catch(()=>{eventError=now()});
   };
-  function testPhone(uid,target){
+  async function testPhone(uid,target){
+    if(!path)await discover();
     const p=family.cfg.people[uid];
     if(!ready()||!p?.notify||target!==p.notify||!family.catalog.mobile.includes(target))return false;
     return new Promise(resolve=>{
       const timeout=setTimeout(()=>resolve(false),7000);
-      request('call_service',{domain:'notify',service:p.notify,service_data:{message:'Kinway test notification. Your phone is connected.'}},
+      const id=family.alertLink(uid,uid,'test',now());
+      request('call_service',{domain:'notify',service:p.notify,service_data:payload(
+        path?'Test received. Tap to review your notification settings.':'Test received. Kinway is waiting for its app address.',id)},
         (_,ok)=>{clearTimeout(timeout);resolve(ok)});
     });
   }
-  family.send=(target,kind,text)=>{
-    if(!ready()||!family.catalog.mobile.includes(target)){pushError=now();return}
-    const message=text||(kind==='locate'?'request_location_update':
-      kind==='help'?'A family member requested help. Open Kinway now.':
-      kind==='timer'?'A check-in is overdue. Open Kinway.':'New family update. Open Kinway.');
-    request('call_service',{domain:'notify',service:target,service_data:{message}},(_,ok)=>{
+  family.send=async(target,kind,text,id)=>{
+    const locate=kind==='locate';
+    if(!locate&&!path)await discover();
+    if(!ready()||stopped||!family.catalog.mobile.includes(target)){pushError=now();return}
+    const service_data=locate?{message:'request_location_update'}:payload(text,id);
+    request('call_service',{domain:'notify',service:target,service_data},(_,ok)=>{
       if(!ok)pushError=now();
     });
   };

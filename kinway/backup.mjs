@@ -177,6 +177,7 @@ function replace(family,folder){
   try{
     db.exec('BEGIN IMMEDIATE');
     try{
+      db.exec('DELETE FROM main.alert_links');
       for(const t of tables)db.exec('DELETE FROM main.'+t+'; INSERT INTO main.'+t+
         ' SELECT * FROM incoming.'+t+' ORDER BY rowid');
       db.exec('COMMIT');

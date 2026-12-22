@@ -80,22 +80,36 @@ The standard sidebar switch cannot target individual users. The dashboard button
 Personal phone alerts work through the Home Assistant Companion app. They do not require a blueprint, automation, alias or the Home Assistant events switch.
 
 1. **Administrator** — In **Kinway → Settings → Access & phones**, find the person who will *receive* the alerts. Set **Notify this person’s phone** to their own Companion notification target. Verify the assignment with them. In **Places & reports**, select **Home**, **School** or other zones. Save family settings. Restart Kinway after adding phones or zones to Home Assistant.
-2. **Recipient** — Sign in with your own account and open **Kinway → Settings → My notifications**. Verify the phone listed under the switch. Select **Send test**. This sends a generic notification to the linked phone even if alerts are off. Check your phone to confirm delivery.
+2. **Recipient** — Sign in with your own account and open **Kinway → Settings → My notifications**. Verify the phone listed under the switch. Select **Send test**. This sends a test notification to the linked phone even if alerts are off. Tap it to check that Kinway opens your notification settings.
 3. Turn on **Enable phone alerts**. Select how much information to display. Open a member’s name. Use **Clear all** if you want to start with that member muted.
 4. For example, select **School → Arrives**, **Home → Leaves** and **Drive finished** for Alex. Choose different alerts for other people, including yourself. Review **Help requests** and **Overdue check-ins**. Unchecked alerts stay muted.
 5. Select **Save notifications**. To pause delivery later, turn off the switch and save. The selections stay saved. If an existing automation sends the same alerts, turn it off after checking the new setup to avoid duplicates.
 
 | Display option | What the phone receives |
 | --- | --- |
-| Private | Generic updates. Help and overdue notices identify the type of request. |
-| Activity only | The activity type without member or place names. |
+| Activity · hide names | Describes the event, such as “Someone arrived home” or “Someone finished a drive”. Other zones appear as a saved place. |
 | Names, places & trip summaries | Member name, zone name for arrivals and departures, and distance, duration, peak speed and available score for completed drives. |
 
-These choices affect your phone only. The feed and separate Home Assistant automations continue independently. Existing phone alerts keep their prior behavior until you customize them. After saving, new members and new zones start muted for you. Reassigning your notification target turns alerts off and resets detail to Private. Encrypted backups include these settings. Verify phone assignments after restoring.
+These choices affect your phone only. The feed and separate Home Assistant automations continue independently. Your previous alert selections carry over. After saving, new members and new zones start muted for you. Reassigning your notification target turns alerts off and resets detail to **Activity · hide names**. Encrypted backups include these settings. Verify phone assignments after restoring.
 
 Location, driving, stale-location and battery alerts depend on the tracked person sharing. You can keep your own location paused while receiving alerts. The first fix establishes a baseline. Place alerts need a subsequent crossing. Drive start waits for enough GPS evidence to qualify. The person may be a passenger. Each member has one low battery choice. The 15% alert resets above 20%, and the below-10% alert resets at 10% or above.
 
-Delivery can fail or be delayed. Home Assistant accepting a test does not confirm delivery. [Companion notifications](https://companion.home-assistant.io/docs/notifications/notifications-basic/) may use Apple or Google and appear on a lock screen. Keep Private selected to limit disclosed information. See [Local Push](https://companion.home-assistant.io/docs/notifications/notification-local/) for supported connection conditions.
+Delivery can fail or be delayed. Home Assistant accepting a test does not confirm delivery. [Companion notifications](https://companion.home-assistant.io/docs/notifications/notifications-basic/) may use Apple or Google and appear on a lock screen. Select **Activity · hide names** to limit disclosed information. This still reveals the type of activity and distinguishes the Home zone. See [Local Push](https://companion.home-assistant.io/docs/notifications/notification-local/) for supported connection conditions.
+
+### Open an alert on your phone
+
+Kinway 0.7.0 adds [Companion notification links](https://companion.home-assistant.io/docs/notifications/notifications-basic/) for Android and iPhone. The new wording and links apply to alerts sent directly by Kinway after updating. Existing notifications and messages sent by separate automations are unchanged. Older Private and Activity only settings now use **Activity · hide names**. To show a person’s name, go to **Settings → My notifications → Show in notifications → Names, places & trip summaries** and save. Message contents and GPS coordinates stay out of the push.
+
+| Tap this alert | Where it opens |
+| --- | --- |
+| Drive finished | **History** with that exact trip, its route, score when available and replay. Select **Day history** to see that day or **All trips** for reports. |
+| Arrival or departure | **History** for the member on that date. The event and time are highlighted, with a blue marker when its GPS fix is available. |
+| Drive start, speed, hard braking or acceleration | The member on **Map** during the drive. Once saved, the trip opens in **History** and matching driving events are selected. |
+| Low battery or stale location | **Map** focused on that member and their latest available information. |
+| Help, check-in, overdue timer or message | **Family** with the specific activity displayed at the top. |
+| Test notification | **Settings → My notifications**. |
+
+Open the notification using the same Home Assistant account that received it. The link contains the app path and a random reference. Kinway resolves the reference locally after checking the recipient and current member access. Links survive a restart and expire with retention. Erasing records invalidates related links. Restoring a backup clears notification links on that installation. Old links cannot open a different record. If the app address is temporarily unavailable, a notification can arrive without a link. Reopen Kinway, verify the connection to Home Assistant and use **Send test** again.
 
 ## 5. Read a driving report
 
@@ -180,7 +194,7 @@ The installable package contains no region data. Map data © [OpenStreetMap cont
 
 ### Private storage
 
-Kinway stores its own SQLite database and journal in private app storage under `/data`. It does not use Life360, Arity, online mapping, geocoding, external scripts or analytics. The database is not independently encrypted. Protect your Home Assistant machine and backups. Phone OS location services, Companion, remote access, Home Assistant Recorder, any cloud backups and any installed integrations have their own data handling. Optional Companion push may use Apple or Google. Private is the default phone notification mode. More detailed modes can reveal activities, names, zones and driving statistics. Kinway excludes GPS coordinates and message bodies from notifications. Leave phone alerts disabled if you want only in-app events.
+Kinway stores its own SQLite database and journal in private app storage under `/data`. It does not use Life360, Arity, online mapping, geocoding, external scripts or analytics. The database is not independently encrypted. Protect your Home Assistant machine and backups. Phone OS location services, Companion, remote access, Home Assistant Recorder, any cloud backups and any installed integrations have their own data handling. Optional Companion push may use Apple or Google. Notifications describe the activity by default, including arrivals at and departures from home. Detailed mode adds names, places and driving statistics. Kinway excludes GPS coordinates and message bodies from notifications. Leave phone alerts disabled if you want only in-app events.
 
 Sharing is for **one household**. Every authorized user can see and export every active member's retained history, including history from before they were added. Pausing hides the current marker but retained history can still reveal the last position. Review membership before sharing. **Delete my records** stops sharing and clears that user's points, trips, timer and posts from Kinway. Administrators can also erase individual records. A shorter retention period prunes older data on save, then hourly. Erasure does not purge Home Assistant, device histories, copies held by other people, backups or previous exports.
 

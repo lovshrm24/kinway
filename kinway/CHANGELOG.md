@@ -1,3 +1,10 @@
+# 0.7.0
+
+- Phone alerts describe what happened. Names, custom place names and drive summaries remain optional. Both older privacy modes now describe the activity and distinguish home arrivals and departures.
+- Tap a completed drive to open its exact trip in History. Tap an arrival or departure to highlight the member, day and recorded location.
+- Open related family activity, current member information, driving events or notification settings from Companion notifications on Android and iPhone.
+- Resolve each random link inside Kinway for its intended recipient. Expired, erased or replaced records cannot be opened through an old link.
+
 # 0.6.0
 
 - Choose alerts for each family member under Settings → My notifications. Pick arrivals and departures separately for every selected zone.

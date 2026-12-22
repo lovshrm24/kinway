@@ -1,5 +1,6 @@
 import './public/metrics.js';
 import {validAlerts,permitted,choices,notificationText} from './notifications.mjs';
+import {randomBytes} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
 import {distance,fix,hits,step,gap,parked} from './drive.mjs';
 
@@ -26,6 +27,9 @@ export class Family {
     CREATE TABLE IF NOT EXISTS points (uid TEXT,t INTEGER,lat REAL,lon REAL,acc REAL,s REAL,place TEXT,PRIMARY KEY(uid,t));
     CREATE TABLE IF NOT EXISTS trips (uid TEXT,t INTEGER,v TEXT,PRIMARY KEY(uid,t));
     CREATE TABLE IF NOT EXISTS feed (uid TEXT,t INTEGER,kind TEXT,body TEXT);
+    CREATE TABLE IF NOT EXISTS alert_links(
+      id TEXT PRIMARY KEY,recipient TEXT,source TEXT,kind TEXT,t INTEGER,trip_start INTEGER,feed_row INTEGER);
+    CREATE INDEX IF NOT EXISTS alert_time ON alert_links(t);
     CREATE INDEX IF NOT EXISTS feed_t ON feed(t);`);
     this.reload();
   }
@@ -47,18 +51,47 @@ export class Family {
     for(const uid of Object.keys(this.live)) if(!this.access(uid) && (this.live[uid].since||this.live[uid].due)) this.pause(uid);
   }
   members(){return this.users.filter(u=>this.access(u.id))}
+  // A notification carries only a random reference. Access is checked again on every tap.
+  alertLink(recipient,source,kind,t,info={}){
+    const id=randomBytes(16).toString('hex');
+    const start=info.drive?.start??null;
+    this.db.prepare('INSERT INTO alert_links VALUES (?,?,?,?,?,?,?)')
+      .run(id,recipient,source,kind,t,start,info.feedRow??null);
+    return id;
+  }
+  openAlert(uid,id){
+    const missing='This notification is no longer available for this account.';
+    check(typeof id==='string'&&/^[a-f0-9]{32}$/.test(id),missing,404);
+    const link=this.db.prepare('SELECT * FROM alert_links WHERE id=? AND recipient=? AND t>=?')
+      .get(id,uid,now()-this.cfg.days*86400);
+    check(link&&this.access(uid)&&this.access(link.source),missing,404);
+    const {source,kind,t,trip_start:start,feed_row:row}=link;
+    const out={uid:source,kind,t};
+    if(kind==='test')return {...out,tab:'Settings'};
+    if(start!=null){
+      const drive=this.report(source,start,start+1)[0];
+      if(drive)return {...out,tab:'History',trip:{...drive,uid:source}};
+      const live=this.live[source]?.drive;
+      check(this.sharing(source)&&live?.valid&&live.start===start,missing,404);
+      return {...out,tab:'Map',active:true};
+    }
+    if(['battery','battery_low','stale'].includes(kind))return {...out,tab:'Map'};
+    const entry=this.db.prepare('SELECT * FROM feed WHERE rowid=? AND uid=? AND t=?').get(row,source,t);
+    check(entry,missing,404);
+    return {...out,tab:entry.kind==='place'?'History':'Family',entry};
+  }
   notify(uid,kind,t,info={}){
     if(!this.access(uid)||now()-t>=120)return;
     for(const u of this.members()){
       const p=this.cfg.people[u.id];
       if(!permitted(p,u.id,uid,kind,info.zone))continue;
       const text=notificationText(p.alerts?.detail,kind,this.name(uid),info,this.cfg.units);
-      this.send(p.notify,kind,text);
+      this.send(p.notify,kind,text,this.alertLink(u.id,uid,kind,t,info));
     }
   }
   emit(uid,kind,body,t=now(),info={}){
-    this.db.prepare('INSERT INTO feed VALUES (?,?,?,?)').run(uid,t,kind,body);
-    if(!info.silent)this.notify(uid,info.direction||kind,t,info);
+    const entry=this.db.prepare('INSERT INTO feed VALUES (?,?,?,?)').run(uid,t,kind,body);
+    if(!info.silent)this.notify(uid,info.direction||kind,t,{...info,feedRow:entry.lastInsertRowid});
   }
   automation(uid,kind,details={}){
     const p=this.cfg.people[uid];
@@ -83,6 +116,7 @@ export class Family {
     this.db.exec('BEGIN');
     try{
       for(const table of ['points','trips','feed'])this.db.prepare('DELETE FROM '+table+' WHERE uid=?').run(uid);
+      this.db.prepare('DELETE FROM alert_links WHERE source=? OR recipient=?').run(uid,uid);
       this.live[uid]=empty();this.persist(uid);
       this.db.exec('COMMIT');
     }catch(e){this.db.exec('ROLLBACK');throw e}
@@ -155,14 +189,14 @@ export class Family {
     l.drive=step(l.drive,a,p,(profile.limit??this.cfg.limit)/3.6,d=>this.finish(uid,d),profile);
     const before=previous&&previous===l.drive?previousCount:0;
     if(l.drive?.valid&&now()-p.t<120){
-      if(previous!==l.drive)this.notify(uid,'start',p.t);
+      if(previous!==l.drive)this.notify(uid,'start',p.t,{drive:l.drive});
       for(const e of l.drive.events.slice(before))if(now()-e.t<120&&e.kind!=='screen'){
-        if(e.kind==='braking'||e.kind==='acceleration')this.notify(uid,e.kind,e.t);
+        if(e.kind==='braking'||e.kind==='acceleration')this.notify(uid,e.kind,e.t,{drive:l.drive});
         this.automation(uid,e.kind,e.kind==='speed'?{speed_kmh:Math.round(e.value*3.6)}:{change_ms2:+e.value.toFixed(2)});
       }
     }
-    if(l.drive?.valid&&l.drive.events.slice(before).some(e=>e.kind==='speed'))
-      this.emit(uid,'speed','Above the configured speed threshold',p.t);
+    const speedEvent=l.drive?.valid&&l.drive.events.slice(before).find(e=>e.kind==='speed');
+    if(speedEvent)this.emit(uid,'speed','Above the configured speed threshold',speedEvent.t,{drive:l.drive});
     if(l.drive&&l.screen!==null)l.drive.screenObserved=true;
     l.last=p;l.stale=false;
     this.db.prepare('INSERT OR REPLACE INTO points VALUES (?,?,?,?,?,?,?)').run(uid,p.t,p.lat,p.lon,p.acc,p.s,p.place);
@@ -220,6 +254,7 @@ export class Family {
   }
   prune(t=now()){
     const cut=t-this.cfg.days*86400;
+    this.db.prepare('DELETE FROM alert_links WHERE t<? OR trip_start<?').run(cut,cut);
     for(const table of ['points','trips','feed'])this.db.prepare('DELETE FROM '+table+' WHERE t<?').run(cut);
     for(const [id,l] of Object.entries(this.live)){
       if(l.last?.t<cut){l.last=null;l.drive=null;l.inside=null}
@@ -262,6 +297,7 @@ export class Family {
     const l=this.live[uid]??=empty();
     const t=now();
     switch(b.type){
+      case 'openAlert':return this.openAlert(uid,b.id);
       case 'configure':
         check(admin,'Administrator required',403);this.configure(b.settings);break;
       case 'sharing':
@@ -303,7 +339,7 @@ export class Family {
       case 'timer':
         check([0,15,30,60,120,240].includes(b.minutes));
         l.due=b.minutes?t+b.minutes*60:0;this.persist(uid);
-        this.emit(uid,'check',b.minutes?'Check-in expected within '+b.minutes+' minutes':'Timer cancelled');break;
+        this.emit(uid,'check',b.minutes?'Check-in expected within '+b.minutes+' minutes':'Timer cancelled',t,{check:b.minutes?'set':'cancel'});break;
       case 'check':
         l.due=0;this.persist(uid);this.emit(uid,'check','Checked in • I’m safe');break;
       case 'help':this.emit(uid,'help','Needs help • Please contact me now');break;

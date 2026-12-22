@@ -42,6 +42,81 @@ async function api(b){
   }
   return r.json();
 }
+// Home Assistant's app panel keeps the ingress iframe at its own URL. Read the
+// app route on first open and subscribe for later taps in that same iframe.
+let alertView=null,queuedAlert='',lastAlert='';
+function notificationBanner(){
+ if(!alertView)return '';
+ if(alertView.missing)return '<div class="notice" role="status">This alert has expired or is unavailable for this account.</div>';
+ const {kind,uid,t,entry,active}=alertView;
+ const descriptions={trip:'Drive finished',start:'Drive started',speed:'High speed',braking:'Hard braking',
+  acceleration:'Rapid acceleration',battery:'Battery at 15% or lower',battery_low:'Battery below 10%',
+  stale:'Location update overdue',test:'Test notification received'};
+ return `<div class="alertFocus" role="status"><div class="line"><b>${esc(member(uid)?.name)}</b><small>${esc(stamp(t))}</small></div>
+ <div>${esc(entry?.body||descriptions[kind])}</div>
+ ${active?'<small>Drive in progress. The trip report will be available when it ends.</small>':''}</div>`;
+}
+function receiveAlertPath(path){
+ const id=typeof path==='string'&&path.match(/\/open\/([0-9a-f]{32})\/?$/)?.[1];
+ if(!id){lastAlert='';return}
+ if(id===lastAlert)return;
+ lastAlert=id;queuedAlert=id;
+ if(data)void visitAlert();
+}
+function watchAlerts(){
+ function readPath(){
+   try{receiveAlertPath(window.parent.location.pathname)}catch{/* The panel can also send the route. */}
+ }
+ readPath();
+ if(window.parent===window)return;
+ window.addEventListener('message',e=>{
+   if(e.origin!==location.origin||e.source!==window.parent||e.data?.type!=='home-assistant/properties')return;
+   if(typeof e.data.route?.path==='string')receiveAlertPath(e.data.route.path);
+ });
+ window.parent.postMessage({type:'home-assistant/subscribe-properties'},location.origin);
+ // Some older panels update the parent URL without forwarding app properties.
+ try{
+   const parentWindow=window.parent;
+   const detach=new AbortController();
+   for(const event of ['location-changed','popstate'])
+     parentWindow.addEventListener(event,readPath,{signal:detach.signal});
+   window.addEventListener('pagehide',()=>detach.abort(),{once:true});
+ }catch{/* Use the route provided by the app panel. */}
+ window.addEventListener('pageshow',readPath);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)readPath()});
+}
+async function visitAlert(){
+ const id=queuedAlert;if(!id)return;
+ queuedAlert='';
+ let rev=++revision;
+ try{
+   const [fresh,alert]=await Promise.all([api(),api({type:'openAlert',id})]);
+   if(rev!==revision||!data)return;
+   if(fresh.me.id!==data.me.id){location.reload();return}
+   if(!fresh.members.some(u=>u.id===alert.uid))throw Error('Member unavailable');
+   data=fresh;alertView=alert;
+   tab=alert.tab;trip=alert.trip||null;selected=alert.uid;filter='';route=[];viewport=null;
+   const when=new Date((trip?.start??alert.t)*1000);
+   day=new Date(+when-when.getTimezoneOffset()*60000).toISOString().slice(0,10);
+   window.scrollTo(0,0);
+   const opening=view();rev=revision;await opening;
+   if(alertView!==alert||rev!==revision)return;
+   if(trip){
+     const index=trip.events.findIndex(e=>e.kind===alert.kind&&e.t===alert.t);
+     if(index>=0)root.querySelector('[data-event="'+index+'"]')?.click();
+   }
+ }catch(e){
+   if(!data||rev!==revision)return;
+   alertView={missing:true};tab='Map';selected='';trip=null;route=[];viewport=null;
+   render();
+ }
+}
+function leaveAlert(){
+ if(alertView&&window.parent!==window&&data?.appPath&&!demo){
+   window.parent.postMessage({type:'home-assistant/navigate',path:data.appPath,options:{replace:true}},location.origin);
+ }
+ alertView=null;lastAlert='';
+}
 function stopGPS(){if(watch!==null)navigator.geolocation.clearWatch(watch);watch=null}
 async function change(b,msg){
   ++revision;data=await api(b);if(!self().sharing)stopGPS();
@@ -120,7 +195,7 @@ function chart(d){
 }
 function detail(){
  const d=trip,u=member(d.uid);
- return heading((d.from||'Start')+' → '+(d.to||'End'),u.name+' · '+stamp(d.start)+' – '+clock(d.end),btn('nav:Drives','All trips','','back'))+
+ return heading((d.from||'Start')+' → '+(d.to||'End'),u.name+' · '+stamp(d.start)+' – '+clock(d.end),btn('nav:Drives','All trips','','back')+(tab==='History'?btn('dayView','Day history'):''))+
  `<div class="stats">${stat('Distance',dist(d.metres),unit())+stat('Duration',dur(d.end-d.start))+stat('Top speed',speed(d.peak),speedUnit())+stat('Average speed',speed(d.metres/(d.end-d.start)),speedUnit())}</div>
  <div class="grid"><div class="stack">${mapBox()}${Reports.player()}<div class="panel"><h2>Route evidence</h2><p>Dots are phone fixes. Lines connect samples. Dashed sections have gaps over 30 seconds. Missing turns cannot be reconstructed.</p>
  ${data.atlas?.vector?'<div class="space"><h3>Likely streets</h3><p>Nearby road names estimated locally. Parallel roads, tunnels and junctions can be ambiguous. Select a street to zoom in.</p><div id="roads">Reading offline map…</div></div>':''}</div><div class="panel"><h2>Reported speed · ${speedUnit()}</h2>${chart(d)}<p>Lines break at 30-second gaps. The summary may also use estimated speeds between GPS points.</p></div></div>
@@ -278,10 +353,11 @@ function render(){
  if(!data)return;
  root.innerHTML=(demo?'<div class="strip">Interactive sample · Fictional trips and locations · Changes reset on reload</div>':'')+
  `<header><div><div class="brand">${logo}Kinway</div><nav>${['Map','Drives','History','Family','Settings'].map(n=>btn('nav:'+n,n,tab===n?'active':'',n)).join('')}</nav><div class="who">${avatar(self())}<span class="flex">${esc(self().name)}</span></div></div></header><main>
+ ${notificationBanner()}
  ${data.eventError&&data.events?'<div class="notice">An automation event failed recently. Check your Home Assistant connection.</div>':''}
  ${data.pushError?'<div class="notice">A notification request failed recently. Check your phone settings.</div>':''}
  ${watch!==null?'<div class="notice">Foreground GPS is on. Stop it in Settings.</div>':''}
- ${({Map:overview,Drives:trip?detail:drives,Family:family,History:history,Settings:settings})[tab]()}</main>`;
+ ${({Map:overview,Drives:trip?detail:drives,Family:family,History:trip?detail:history,Settings:settings})[tab]()}</main>`;
  PhoneAlerts.init();
  if(!demo)KinwayBackup.init();
  initMaps();Reports.init();drawMap();
@@ -324,9 +400,10 @@ root.onclick=async e=>{
  const [act,v]=target.dataset.act.split(':');
  try{
  switch(act){
-   case 'nav':tab=v;trip=null;selected='';window.scrollTo(0,0);data=await api();await view();break;
-   case 'select':selected=v;viewport=null;render();break;
-   case 'past':tab='History';day=localDay();await view();break;
+   case 'dayView':leaveAlert();trip=null;viewport=null;await view();break;
+   case 'nav':leaveAlert();tab=v;trip=null;selected='';window.scrollTo(0,0);data=await api();await view();break;
+   case 'select':leaveAlert();selected=v;viewport=null;render();break;
+   case 'past':leaveAlert();tab='History';day=localDay();await view();break;
    case 'trip':trip=trips[+v];window.scrollTo(0,0);await view();break;
    case 'role':await api({type:'role',t:trip.start,role:v});trip.role=v;render();break;
    case 'in':case 'out':case 'fit':zoomMap(act);break;
@@ -352,7 +429,7 @@ root.onchange=async e=>{
  else if(id==='period')period=+value;
  else if(id==='day'&&value)day=value;
  else return;
- try{await view()}catch(err){toast(err.message)}
+ leaveAlert();try{await view()}catch(err){toast(err.message)}
 };
 root.onsubmit=async e=>{
  e.preventDefault();const f=new FormData(e.target);
@@ -375,7 +452,8 @@ function drawMap(){
  const ctx=canvas.getContext('2d'),live=tab==='Map';
  const people=live?data.members.filter(m=>m.last):[];
  const points=live?people.map(m=>m.last):route;
- const focus=live&&member(selected)?.last;
+ const pin=tab==='History'&&!trip&&alertView?.entry?points.find(p=>p.t===alertView.t):null;
+ const focus=pin||(live&&member(selected)?.last);
  const coords=focus?[focus]:points.length?points:data.zones.length?data.zones:data.atlas?.center?[data.atlas.center]:[];
  const project=KinwayStreets.project;
  const xy=coords.map(project);
@@ -480,6 +558,10 @@ function drawMap(){
      const [x,y]=pos(points[i]);circle(x,y,8,i?'#c35c3d':'#146653','white',3);
      label(x,y+(i?22:-22),(i?'End':'Start')+(points[i].place?' · '+points[i].place:''));
     }
+    if(pin){
+      const [x,y]=pos(pin);circle(x,y,9,'#265cc5','white',3);
+      label(x,y-26,clock(pin.t),'white','#265cc5');
+    }
     replay?.draw(pos,circle,label);
    }
    if(!points.length)label(w/2,h/2,live?'Waiting for shared GPS':'No GPS for this date');
@@ -515,10 +597,11 @@ async function poll(){
  try{
   const fresh=await api();lastConnection=Date.now();if(rev!==revision)return;
   const first=!data;
-  if(first||fresh.me.id!==data.me.id){if(!first)location.reload();data=fresh;await view();return}
+  if(!first&&fresh.me.id!==data.me.id){location.reload();return}
+  if(first){data=fresh;if(queuedAlert)await visitAlert();else await view();return}
   if(!fresh.members.find(m=>m.id===fresh.me.id)?.sharing)stopGPS();
   if(data.me.admin!==fresh.me.admin||data.members.map(m=>m.id).join()!=fresh.members.map(m=>m.id).join()){
-    data=fresh;tab='Map';trip=null;filter='';selected='';await view();return;
+    leaveAlert();data=fresh;tab='Map';trip=null;filter='';selected='';await view();return;
   }
   if(tab==='Settings'||document.activeElement?.matches('input,textarea,select'))return;
   const changed=data.mapVersion!==fresh.mapVersion;data=fresh;
@@ -530,5 +613,6 @@ async function poll(){
  }
 }
 let lastConnection=0;
+if(!demo)watchAlerts();
 poll();timer=setInterval(poll,15000);
 window.addEventListener('pagehide',stopGPS);

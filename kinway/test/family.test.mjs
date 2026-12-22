@@ -97,7 +97,7 @@ test('Trip candidates survive restarts. No trip for jitter or one GPS spike',()=
  assert.equal(d,null);
  }finally{rmSync(dir,{recursive:true,force:true})}
 });
-test('HA WS handshake, event handling, and generic notification privacy',()=>{
+test('HA WS handshake, event handling, and notification privacy',async()=>{
  const f=make();let socket;
  class Fake{
   constructor(){socket=this;this.readyState=1;this.messages=[]}
@@ -115,8 +115,11 @@ test('HA WS handshake, event handling, and generic notification privacy',()=>{
  assert.equal(f.live[B].last.lat,42);
  f.action(A,{type:'push',on:true});
  f.action(B,{type:'message',text:'private test at secret address'});
+ await new Promise(resolve=>setImmediate(resolve));
  const call=socket.messages.at(-1);
- assert.equal(call.service,phone);assert.equal(call.service_data.message,'New family update. Open Kinway.');
+ assert.equal(call.service,phone);assert.equal(call.service_data.message,'Someone sent a family message.');
+ assert.match(call.service_data.data.url,/^\/app\/local_kinway\/open\/[a-f0-9]{32}$/);
+ assert.equal(call.service_data.data.url,call.service_data.data.clickAction);
  }finally{ha.stop()}
 });
 test('Offline raster MBTiles use TMS row numbering',()=>{

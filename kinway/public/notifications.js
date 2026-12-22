@@ -21,7 +21,7 @@ const PhoneAlerts=(()=>{
     </details>`;
  }
  function panel(){
-   const detail=data.alerts?.detail||'private';
+   const detail=data.alerts?.detail==='full'?'full':'private';
    return `<section id="phoneAlerts" class="panel">
     <div class="line"><h2>My notifications</h2><span id="alertState">${chip(data.push?'On':'Off',data.push?'':'gray')}</span></div>
     ${!data.canPush?`<p>${data.setup?'In Access & phones, choose your own phone under “Notify this person’s phone” and save family settings.':'Ask an administrator to link your notification target in Access & phones.'}</p>`:`
@@ -30,10 +30,10 @@ const PhoneAlerts=(()=>{
     <button type="button" id="tryPhone">Send test</button></div>
     <small>To ${esc(data.notify)}</small>
     <label class="space">Show in notifications<select id="alertDetail">
-     ${option('private','Private · generic alerts',detail)}
-     ${option('activity','Activity only',detail)}
+     ${option('private','Activity · hide names',detail)}
      ${option('full','Names, places & trip summaries',detail)}</select></label>
     <p id="detailHint" class="tiny"></p>
+    <p>Tap a notification to open the related trip, place, member or family update.</p>
     <p class="tiny">Push notifications may pass through Apple or Google and appear on a locked phone. Coordinates and message contents are always excluded.</p>
     <h3>Choose by member</h3>
     <small>Open a name to choose alerts. Unchecked items stay muted, including help requests.</small>
@@ -64,8 +64,7 @@ const PhoneAlerts=(()=>{
      }
      get('alertTotal').textContent=total+' selected'+(master.checked?'':' · paused');
      get('detailHint').textContent={
-       private:'Example · New family update. Open Kinway. Help and overdue alerts identify the type of request.',
-       activity:'Example · Arrival at a saved place. Names and place names stay hidden.',
+       private:'Examples · Someone arrived home. Someone finished a drive. Other places are described as a saved place.',
        full:'Example · Alex arrived at School. Drive alerts can include distance, duration, peak speed and score.'
      }[detail.value];
      return {detail:detail.value,members};

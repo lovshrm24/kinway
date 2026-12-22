@@ -38,6 +38,8 @@ label{display:grid;gap:6px;font-size:13px;color:var(--muted);font-weight:550}sel
 details{padding:16px 0;border-bottom:1px solid var(--line)}summary{font-weight:600;cursor:pointer}
 pre{overflow:auto;background:#f3f6f2;padding:12px;font-size:12px}#toast:not(:empty){position:fixed;bottom:95px;left:50%;transform:translateX(-50%);z-index:20;padding:14px 20px;background:var(--ink);color:#fff;box-shadow:0 4px 20px #1224;border-radius:15px;width:max-content;max-width:90%}
 .empty{text-align:center;padding:30px 10px}.tiny{font-size:12px}.right{text-align:right}.strip{padding:7px;background:#ffeabb;text-align:center;color:#754d12;font-size:13px}
+.alertFocus{border:1px solid #b1d9ca;border-left:4px solid var(--green);border-radius:12px;background:#e8f7ef;color:var(--ink);padding:14px 18px;margin-bottom:18px;line-height:1.55;overflow-wrap:anywhere}
+.alertFocus small{color:#426759}
 #phoneAlerts{overflow-wrap:anywhere}
 #phoneAlerts h3{font-size:15px;margin:18px 0 9px}
 #phoneAlerts small,#alertResult{margin-top:8px}

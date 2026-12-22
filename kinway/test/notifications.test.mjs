@@ -34,9 +34,9 @@ test('School arrivals, home departures and drive completions work with no automa
   f.tick(now()+320);
   assert.deepEqual(sent.filter(s=>s.target===phone).map(s=>s.kind),['departed','arrived','trip']);
   assert.deepEqual(sent.filter(s=>s.target===second).map(s=>s.kind),['departed','arrived']);
-  assert.match(sent[0].text,/Bao · Left Home/);
-  assert.match(sent[1].text,/Arrived at School/);
-  assert.match(sent.at(-1).text,/Drive finished.*km.*Peak/);
+  assert.match(sent[0].text,/Bao left home/);
+  assert.match(sent[1].text,/arrived at School/);
+  assert.match(sent.at(-1).text,/finished a drive.*km.*Peak/);
   assert.doesNotMatch(sent.find(s=>s.target===second).text,/Bao|School|Home/);
   assert.equal(f.snapshot(A).feed.filter(item=>item.kind==='place').length,4);
   assert.equal(f.cfg.people[B].alias,undefined);
@@ -50,7 +50,8 @@ test('Recipients only get selected topics and private notices never include mess
   f.action(C,{type:'message',text:'other member'});
   f.emit(B,'timer','overdue');
   assert.deepEqual(sent.filter(s=>s.target===phone).map(s=>s.kind),['message','help','timer']);
-  assert.ok(sent.filter(s=>s.target===phone).every(s=>s.text===undefined));
+  assert.deepEqual(sent.filter(s=>s.target===phone).map(s=>s.text),
+    ['Someone sent a family message.','Someone asked for help. Please contact them now.','Someone missed a scheduled check-in.']);
   assert.deepEqual(sent.filter(s=>s.target===second).map(s=>s.kind),['message','check']);
   assert.doesNotMatch(JSON.stringify(sent),/exact address|other member/);
   f.action(A,{type:'push',on:false});f.action(B,{type:'help'});
@@ -90,11 +91,11 @@ test('No settings injection, stale targets, invalid zone lists or cross-account 
   assert.equal(f.cfg.people[C].alerts.detail,'private');
   f.action(B,{type:'help'});assert.equal(sent.length,0);
 });
-test('Earlier versions keep their generic opt-in until customization. New members stay muted after saving.',t=>{
+test('Earlier versions keep their alert selection until customization. New members stay muted after saving.',t=>{
   const {f,sent,save}=house(t);
   f.action(A,{type:'push',on:true});
   f.emit(B,'help','urgent');f.notify(B,'start',now());
-  assert.deepEqual(sent,[{target:phone,kind:'help',text:undefined}]);
+  assert.deepEqual(sent,[{target:phone,kind:'help',text:'Someone asked for help. Please contact them now.'}]);
   assert.deepEqual(f.snapshot(A).alerts.members[B].departed,[home,school]);
   save(A,{[B]:rule(['help'])});
   const cfg=structuredClone(f.cfg);cfg.people[D].allow=true;
